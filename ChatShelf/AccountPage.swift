@@ -53,7 +53,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     func reload() {
-        if webView.url == nil { load() } else { webView.reload() }
+        // The fake test page is built from text, so a plain reload would ask the network for its web address. Load it again instead.
+        if mode == .test || webView.url == nil { load() } else { webView.reload() }
     }
 
     func renamed(_ name: String) { fakeName = name }
