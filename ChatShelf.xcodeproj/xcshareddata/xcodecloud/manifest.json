@@ -1,0 +1,9 @@
+{
+  "id" : "cdd2b376-bc0c-48ce-a04a-f878091c311d",
+  "targets" : [
+    {
+      "id" : "fc2ff196-636a-4826-b88b-924970047189",
+      "name" : "ChatShelf"
+    }
+  ]
+}

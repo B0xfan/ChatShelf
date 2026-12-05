@@ -159,6 +159,9 @@ enum SelfTest {
         report.check("other accounts keep their login", homeCookies.contains { $0.name == "who" } && left.contains(model.accounts[0].dataStoreID))
         report.check("Dock total drops removed account", NSApp.dockTile.badgeLabel == "\(model.totalUnread)")
 
+        // Agent commands: read chats and type a reply without sending it, through the real socket
+        await checkAgent(model, &report)
+
         // Navigation stays on WhatsApp
         report.check("only WhatsApp Web stays in the window", WebAddress.staysInApp(WebAddress.whatsApp)
                      && !WebAddress.staysInApp(URL(string: "https://example.com/")!))
@@ -169,6 +172,49 @@ enum SelfTest {
         report.check("test stores and file cleaned up", remaining.allSatisfy { !after.contains($0) }
                      && !FileManager.default.fileExists(atPath: model.file.directory.path))
         return report
+    }
+
+    /// Runs the agent commands against a fake page, over a throwaway socket like the CLI uses.
+    static func checkAgent(_ model: ShelfModel, _ report: inout Report) async {
+        let path = NSHomeDirectory() + "/agent-selftest.sock"
+        let server = AgentSocket.listen(at: path) { request in await AgentRouter.handle(request, model: model) }
+        defer { close(server); unlink(path) }
+        func ask(_ command: String, _ args: [String: String] = [:]) async -> JSONObject {
+            let request = JSON.data(["command": command, "args": args])
+            let reply = await Task.detached { try? AgentSocket.exchange(request, path: path) }.value ?? Data()
+            return (try? JSONSerialization.jsonObject(with: reply) as? JSONObject) ?? [:]
+        }
+        let status = await ask("status")
+        let listed = ((status["result"] as? JSONObject)?["accounts"] as? [JSONObject])?.compactMap { $0["name"] as? String } ?? []
+        report.check("agent status lists the accounts over the socket", server >= 0 && listed == model.accounts.map(\.name), "\(status)")
+
+        let account = model.accounts[0].name
+        let chats = ((await ask("chats list", ["account": account])["result"] as? JSONObject)?["chats"] as? [JSONObject]) ?? []
+        report.check("agent lists chats with unread and last message", chats.count == 2 && chats.first?["name"] as? String == "Ana"
+                     && chats.first?["unread"] as? Int == 2 && chats.first?["preview"] as? String == "Great, I can pick it up at 4", "\(chats)")
+
+        let read = (await ask("chats read", ["account": account, "chat": "ana"])["result"] as? JSONObject) ?? [:]
+        let messages = read["messages"] as? [JSONObject] ?? []
+        report.check("agent reads a chat's messages", read["chat"] as? String == "Ana" && messages.count == 3
+                     && messages.first?["sender"] as? String == "Ana" && messages[1]["fromMe"] as? Bool == true
+                     && messages.last?["text"] as? String == "Great, I can pick it up at 4", "\(read)")
+
+        let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "See you at 4.\nThanks!"])
+        let typed = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
+        let drafted = draft["result"] as? JSONObject
+        report.check("agent types a reply without sending it", drafted?["drafted"] as? Bool == true && drafted?["sent"] as? Bool == false
+                     && typed == "See you at 4. Thanks!", "\(draft) typed \(typed ?? "nil")")
+        let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other"])
+        report.check("agent never overwrites text already in the box", (again["error"] as? JSONObject)?["code"] as? String == "busy", "\(again)")
+
+        let partial = await ask("reply draft", ["account": account, "chat": "Leo", "text": "Hi"])
+        report.check("agent never picks a chat by part of its name", (partial["error"] as? JSONObject)?["code"] as? String == "not_found", "\(partial)")
+
+        let missing = await ask("chats read", ["account": account, "chat": "Nobody"])
+        let noAccount = await ask("chats list")
+        report.check("agent errors say what to do", (missing["error"] as? JSONObject)?["code"] as? String == "not_found"
+                     && (noAccount["error"] as? JSONObject)?["code"] as? String == "usage", "\(missing) \(noAccount)")
+        report.check("there is no command that sends", !AgentCommands.all.contains { $0.name.contains("send") })
     }
 
     /// Makes fresh pages for every account (so fake counts apply) and waits for them to load.

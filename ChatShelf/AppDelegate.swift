@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     private static var keep: AppDelegate?
 
     static func main() {
+        // With a command after its name, the binary is the agent command line instead of the app.
+        if let code = AgentCLI.runIfRequested() { exit(code) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         keep = delegate
@@ -45,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             return
         }
 
+        // One copy only: two would share the same logins and fight over the agent door.
+        let me = NSRunningApplication.current
+        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .first(where: { $0 != me }) {
+            other.activate()
+            exit(0)
+        }
         model = ShelfModel(mode: .real, file: .standard(), notifier: Notifier(live: true))
         NSApp.mainMenu = makeMainMenu()
         window = ShelfWindow.make(model: model, toolbarDelegate: self)
@@ -53,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         Task { @MainActor in await model.start() }
+        let model = model!
+        AgentSocket.listen { request in await AgentRouter.handle(request, model: model) }
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.didWake() }

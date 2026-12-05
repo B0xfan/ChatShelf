@@ -1,0 +1,119 @@
+import AppKit
+import Foundation
+
+// The agent door: one list of commands (AgentCommands.swift) that the CLI, its help
+// and the MCP server all read. Commands run inside the running app, on the main actor.
+
+typealias JSONObject = [String: Any]
+
+/// One thing an agent can do. Names are "<noun> <verb>": "chats list".
+struct AgentCommand {
+    struct Param {
+        enum Kind: String { case string, integer, boolean }
+        var name: String
+        var kind: Kind = .string
+        var required = false
+        var help: String
+    }
+
+    var name: String
+    var summary: String
+    var params: [Param] = []
+    var example: String
+    /// Only reads. Agents may run it without asking.
+    var readOnly = false
+    var run: @MainActor (Args, ShelfModel) async throws -> Any
+}
+
+/// The values a command was called with.
+struct Args {
+    var values: [String: String]
+
+    func string(_ name: String) -> String? { values[name] }
+
+    func required(_ name: String) throws -> String {
+        guard let value = values[name], !value.isEmpty else { throw AgentError.usage("missing --\(name)") }
+        return value
+    }
+
+    func int(_ name: String, default fallback: Int) throws -> Int {
+        guard let raw = values[name] else { return fallback }
+        guard let value = Int(raw), value > 0 else { throw AgentError.usage("--\(name) must be a whole number above 0, not \"\(raw)\"") }
+        return value
+    }
+}
+
+/// An error with a stable code an agent can branch on, a message that says how to fix it,
+/// and the exit code the CLI returns.
+struct AgentError: Error {
+    var code: String
+    var message: String
+    var exit: Int32
+
+    static func usage(_ message: String) -> AgentError { AgentError(code: "usage", message: message, exit: 2) }
+    static func notFound(_ message: String) -> AgentError { AgentError(code: "not_found", message: message, exit: 3) }
+    static func invalid(_ message: String) -> AgentError { AgentError(code: "invalid", message: message, exit: 1) }
+    static func unavailable(_ message: String) -> AgentError { AgentError(code: "app_unavailable", message: message, exit: 4) }
+
+    static let exitCodes: [String: Int32] = ["usage": 2, "not_found": 3, "app_unavailable": 4]
+
+    var json: JSONObject { ["ok": false, "error": ["code": code, "message": message]] }
+}
+
+/// Runs one request from the socket inside the app.
+@MainActor
+enum AgentRouter {
+    private static var queue: Task<Data, Never>?
+
+    /// Runs requests one at a time, so two agents can't click different chats in the same page at once.
+    static func handle(_ request: Data, model: ShelfModel) async -> Data {
+        let previous = queue
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            return await run(request, model: model)
+        }
+        queue = task
+        return await task.value
+    }
+
+    /// A request is {"command": "chats list", "args": {"account": "Home"}}.
+    private static func run(_ request: Data, model: ShelfModel) async -> Data {
+        let reply: JSONObject
+        do {
+            guard let object = try? JSONSerialization.jsonObject(with: request) as? JSONObject,
+                  let name = object["command"] as? String else { throw AgentError.usage("bad request") }
+            guard let command = AgentCommands.all.first(where: { $0.name == name }) else {
+                throw AgentError.usage("unknown command \"\(name)\". Run `chatshelf help`")
+            }
+            let args = Args(values: object["args"] as? [String: String] ?? [:])
+            reply = ["ok": true, "result": try await command.run(args, model)]
+        } catch let error as AgentError {
+            reply = error.json
+        } catch {
+            reply = AgentError.invalid(error.localizedDescription).json
+        }
+        return JSON.data(reply)
+    }
+}
+
+enum JSON {
+    static func data(_ object: Any) -> Data {
+        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+    }
+
+    static func string(_ object: Any) -> String { String(decoding: data(object), as: UTF8.self) }
+}
+
+enum AgentBinary {
+    /// The app's binary, with the ~/.local/bin link followed.
+    static var url: URL {
+        var size: UInt32 = 0
+        _NSGetExecutablePath(nil, &size)
+        var buffer = [CChar](repeating: 0, count: Int(size))
+        let path = _NSGetExecutablePath(&buffer, &size) == 0 ? String(cString: buffer) : CommandLine.arguments[0]
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    }
+
+    /// Chat Shelf.app, three folders up from the binary.
+    static var bundle: URL { url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() }
+}

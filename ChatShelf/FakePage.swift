@@ -29,11 +29,43 @@ enum FakePage {
           <h1>\(safe) WhatsApp would appear here</h1>
           <p>Test page. Not a real login.</p>
         </main>
+        <div id="fake-chats" style="position: absolute; left: -10000px; top: 0; width: 400px;">
+          <div id="pane-side"></div>
+          <div id="main"><header><span dir="auto" title=""></span></header><div class="log"></div>
+            <footer><div contenteditable="true" role="textbox"></div></footer></div>
+        </div>
+        <script>
+          // Laid out like WhatsApp Web's chat list and open chat, off screen, for the agent self-test.
+          var chats = {
+            "Ana": { unread: 2, messages: [["Ana", "Hi! Is the board ready?", false], ["Me", "Almost", true], ["Ana", "Great, I can pick it up at 4", false]] },
+            "Leo Surf": { unread: 0, messages: [["Leo Surf", "Thanks for the wax", false]] }
+          };
+          function openChat(name) {
+            var main = document.getElementById("main");
+            main.querySelector("header span").setAttribute("title", name);
+            main.querySelector("header span").textContent = name;
+            main.querySelector(".log").innerHTML = chats[name].messages.map(function (m) {
+              return '<div class="' + (m[2] ? "message-out" : "message-in") + '"><div class="copyable-text" data-pre-plain-text="[16:0' +
+                chats[name].messages.indexOf(m) + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text">' + m[1] + '</span></div></div>';
+            }).join("");
+            main.querySelector("footer [contenteditable]").textContent = "";
+          }
+          document.getElementById("pane-side").innerHTML = Object.keys(chats).map(function (name) {
+            var c = chats[name], last = c.messages[c.messages.length - 1][1];
+            return '<div role="listitem"><div tabindex="-1"><span dir="auto" title="' + name + '">' + name + '</span>' +
+              '<span title="' + last + '">' + last + '</span>' +
+              (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div>';
+          }).join("");
+          Array.prototype.forEach.call(document.querySelectorAll("#pane-side [role=listitem]"), function (row) {
+            row.addEventListener("click", function () { openChat(row.querySelector("span[title]").getAttribute("title")); });
+          });
+        </script>
         <script>
           window.chatShelfTest = {
             setUnread: function (n) { document.title = n > 0 ? "(" + n + ") WhatsApp" : "WhatsApp"; return document.title; },
             notify: function (title, body) { new Notification(title, { body: body }); return true; },
-            permission: function () { return Notification.permission; }
+            permission: function () { return Notification.permission; },
+            draft: function () { return document.querySelector("#main footer [contenteditable]").textContent; }
           };
         </script>
         </body></html>
