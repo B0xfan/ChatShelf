@@ -33,4 +33,5 @@ Run `chatshelf help` or `chatshelf help <command>` for the rest.
 
 Exit 0 ok, 1 error, 2 usage, 3 not found, 4 Chat Shelf not running.
 With `--json` an error is `{"ok":false,"error":{"code":"...","message":"..."}}`.
-`not_ready` means WhatsApp in that account is loading or signed out: tell John.
+`not_ready` means WhatsApp in that account is still loading: try again in a minute.
+`signed_out` means the account shows WhatsApp's QR code: tell John it needs linking again.
