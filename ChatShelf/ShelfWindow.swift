@@ -52,6 +52,8 @@ final class ShelfWindow: NSWindow {
             item.view = host
             item.label = "Quiet"
             item.toolTip = "Hold back all notifications"
+            // New macOS puts every toolbar item on its own glass capsule. Our button is already a pill, so drop the capsule.
+            if #available(macOS 15.0, *) { item.isBordered = false }
             return item
         default:
             return nil
