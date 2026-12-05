@@ -169,8 +169,8 @@ struct MainArea: View {
             if let account = model.selected {
                 VStack(spacing: 0) {
                     AccountHeader(account: account, unread: model.unreadCount(account.id))
-                    WebViewHost(webView: model.page(for: account).webView)
-                        .id(account.id)
+                    WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
+                                selected: model.page(for: account).webView)
                 }
             } else {
                 EmptyShelfView { model.sheet = .add }
@@ -252,27 +252,27 @@ struct ChatArt: View {
     }
 }
 
-/// Shows one account's web view. The view is swapped in, never rebuilt, so the page stays signed in.
+/// Shows the chosen account's web view. Every account's page stays in the window, hidden when not chosen:
+/// WebKit freezes a page taken out of its window, and WhatsApp then loads all over again when shown.
 struct WebViewHost: NSViewRepresentable {
-    let webView: WKWebView
+    let webViews: [WKWebView]
+    let selected: WKWebView
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
-        place(in: container)
+        updateNSView(container, context: context)
         return container
     }
 
     func updateNSView(_ container: NSView, context: Context) {
-        if webView.superview !== container {
-            container.subviews.forEach { $0.removeFromSuperview() }
-            place(in: container)
+        for webView in webViews where webView.superview !== container {
+            webView.removeFromSuperview()
+            webView.frame = container.bounds
+            webView.autoresizingMask = [.width, .height]
+            container.addSubview(webView)
         }
-    }
-
-    private func place(in container: NSView) {
-        webView.removeFromSuperview()
-        webView.frame = container.bounds
-        webView.autoresizingMask = [.width, .height]
-        container.addSubview(webView)
+        // Show the chosen page first, so typing focus can move to it when the old page hides.
+        selected.isHidden = false
+        for webView in webViews where webView !== selected { webView.isHidden = true }
     }
 }

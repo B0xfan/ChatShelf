@@ -147,6 +147,36 @@ enum SelfTest {
         let later = await waitUntil { (model.pages[ids[1]]?.loads ?? 0) > otherBefore }
         report.check("other accounts reload when shown after wake", later && model.staleAfterWake.count == 2)
 
+        // In a window, hidden accounts stay in it and keep running, and know they are in the background
+        do {
+            let toolbar = PlainToolbarDelegate(model: model)
+            let window = ShelfWindow.make(model: model, toolbarDelegate: toolbar)
+            window.allowsOffscreen = true
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.orderFrontRegardless()
+            model.select(ids[0])
+            let webViews = ids.compactMap { model.pages[$0]?.webView }
+            let placed = await waitUntil { webViews.allSatisfy { $0.window === window } && webViews.filter { !$0.isHidden } == [webViews[0]] }
+            report.check("every account's page stays in the window", placed && webViews.filter { !$0.isHidden } == [webViews[0]],
+                         "\(webViews.map { ($0.window != nil, $0.isHidden) })")
+            let hidden = webViews[1]
+            _ = try? await hidden.evaluateJavaScript("window.ticks = 0; setInterval(function () { window.ticks++ }, 100); 0")
+            var ticks = 0
+            for _ in 0..<10 where ticks == 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                ticks = (try? await hidden.evaluateJavaScript("window.ticks") as? Int) ?? 0
+            }
+            let state = try? await hidden.evaluateJavaScript("document.visibilityState") as? String
+            report.check("a hidden account keeps running in the background", ticks > 0 && state == "hidden", "ticks \(ticks) \(state ?? "nil")")
+            model.select(ids[1])
+            _ = await waitUntil { !hidden.isHidden }
+            report.check("switching shows that account without reloading it", !hidden.isHidden && webViews[0].isHidden
+                         && model.pages[ids[1]]?.loads == otherBefore + 1, "loads \(model.pages[ids[1]]?.loads ?? 0)")
+            window.orderOut(nil)
+            window.contentView = nil
+            for webView in webViews { webView.removeFromSuperview(); webView.isHidden = false }
+        }
+
         // Remove deletes only that account's store
         let rentals = model.state.book.account(ids[3])
         await model.remove(ids[3])
