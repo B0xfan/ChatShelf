@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WebKit
 
 /// Screenshot mode: `ChatShelf.app/Contents/MacOS/ChatShelf --shots <dir>`.
@@ -64,17 +65,23 @@ enum Shots {
             _ = try? await model.pages[ids[2]]?.webView.evaluateJavaScript("chatShelfTest.setUnread(2)")
             _ = await SelfTest.waitUntil { model.unreadCount(ids[2]) == 2 }
 
+            // A page whose very first load fails, as it would with no internet.
             model.select(ids[3])
-            model.pages[ids[3]]?.loadUnreachableForTest()
-            _ = await SelfTest.waitUntil { model.pages[ids[3]]?.loadFailed == true }
-            await settle(window)
-            written += await save("load-failed-\(look)", window, model, dir)
-            model.pages[ids[3]]?.load()
+            model.forgetPage(ids[3])
+            if let account = model.state.book.account(ids[3]) {
+                model.page(for: account).loadUnreachableForTest()
+                _ = await SelfTest.waitUntil { model.pages[ids[3]]?.loadFailed == true }
+                await settle(window)
+                written += await save("load-failed-\(look)", window, model, dir)
+                model.forgetPage(ids[3])
+                model.page(for: account)
+            }
 
             model.select(ids[0])
             model.setQuiet(true)
             await settle(window)
             written += await save("quiet-on-\(look)", window, model, dir)
+            written += renderQuietButton(model, look: look, dark: name == .darkAqua, dir)
             model.setQuiet(false)
 
             model.sheet = .rename(ids[0])
@@ -90,6 +97,20 @@ enum Shots {
         }
         await finish(model, window)
         return written
+    }
+
+    /// The Quiet button drawn on its own, so the toolbar shot can be told apart from the button itself.
+    private static func renderQuietButton(_ model: ShelfModel, look: String, dark: Bool, _ dir: URL) -> [URL] {
+        let view = QuietButton(model: model)
+            .padding(12)
+            .background(dark ? Color(white: 0.14) : Color.white)
+            .environment(\.colorScheme, dark ? .dark : .light)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 3
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return [] }
+        let url = dir.appendingPathComponent("quiet-button-on-\(look).png")
+        do { try png.write(to: url); return [url] } catch { return [] }
     }
 
     private static func finish(_ model: ShelfModel, _ window: ShelfWindow) async {
