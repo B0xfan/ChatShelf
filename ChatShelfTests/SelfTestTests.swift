@@ -35,7 +35,7 @@ final class ShotTests: XCTestCase {
             add(attachment)
         }
         let names = Set(written.map { $0.deletingPathExtension().lastPathComponent })
-        for state in ["empty", "accounts", "add-sheet", "unread-badges", "quiet-on", "rename-sheet", "remove-confirm"] {
+        for state in ["empty", "one-account", "load-failed", "accounts", "add-sheet", "unread-badges", "quiet-on", "rename-sheet", "remove-confirm"] {
             for look in ["light", "dark"] {
                 XCTAssertTrue(names.contains("\(state)-\(look)"), "missing \(state)-\(look)")
             }

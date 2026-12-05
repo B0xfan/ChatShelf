@@ -13,6 +13,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private var titleWatch: AnyCancellable?
     /// Pages finished loading, counted for the self-test.
     private(set) var loads = 0
+    /// True after the page's last load attempt failed. Only read by the screenshots; the window does not show it yet.
+    private(set) var loadFailed = false
     private var fakeName: String
     private var fakeUnread: Int
 
@@ -94,6 +96,22 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loads += 1
+        loadFailed = false
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loadFailed = true
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        loadFailed = true
+    }
+
+    /// Test runs only: points the page at an address that can never load, to see the failed-load state.
+    func loadUnreachableForTest() {
+        guard mode == .test else { return }
+        loadFailed = false
+        webView.load(URLRequest(url: FakePage.baseURL.appendingPathComponent("unreachable")))
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

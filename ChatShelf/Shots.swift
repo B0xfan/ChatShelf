@@ -27,6 +27,17 @@ enum Shots {
             written += await save("empty-\(look)", window, model, dir)
         }
 
+        // One account on its own, before the other three are added.
+        if let first = try? model.addAccount(name: "Home", kind: .personal) {
+            for (look, name) in looks {
+                window.appearance = NSAppearance(named: name)
+                model.select(first.id)
+                await settle(window)
+                written += await save("one-account-\(look)", window, model, dir)
+            }
+            await model.remove(first.id)
+        }
+
         guard let ids = try? await SelfTest.addSamples(to: model), ids.count == 4 else {
             await finish(model, window)
             return written
@@ -52,6 +63,13 @@ enum Shots {
             written += await save("unread-badges-\(look)", window, model, dir)
             _ = try? await model.pages[ids[2]]?.webView.evaluateJavaScript("chatShelfTest.setUnread(2)")
             _ = await SelfTest.waitUntil { model.unreadCount(ids[2]) == 2 }
+
+            model.select(ids[3])
+            model.pages[ids[3]]?.loadUnreachableForTest()
+            _ = await SelfTest.waitUntil { model.pages[ids[3]]?.loadFailed == true }
+            await settle(window)
+            written += await save("load-failed-\(look)", window, model, dir)
+            model.pages[ids[3]]?.load()
 
             model.select(ids[0])
             model.setQuiet(true)
