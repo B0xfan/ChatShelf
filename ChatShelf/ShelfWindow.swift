@@ -1,0 +1,80 @@
+import AppKit
+import SwiftUI
+
+/// The Chat Shelf window. Off-screen copies are used for screenshots, so it can sit anywhere.
+final class ShelfWindow: NSWindow {
+    static let titleItem = NSToolbarItem.Identifier("ChatShelfTitle")
+    static let quietItem = NSToolbarItem.Identifier("ChatShelfQuiet")
+
+    var allowsOffscreen = false
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        allowsOffscreen ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
+
+    @MainActor
+    static func make(model: ShelfModel, toolbarDelegate: NSToolbarDelegate, frame: NSRect = NSRect(x: 0, y: 0, width: 1200, height: 760)) -> ShelfWindow {
+        let window = ShelfWindow(contentRect: frame,
+                                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                 backing: .buffered, defer: false)
+        window.title = "Chat Shelf"
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 760, height: 520)
+        let toolbar = NSToolbar(identifier: "ChatShelfToolbar")
+        toolbar.delegate = toolbarDelegate
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        toolbar.centeredItemIdentifiers = [titleItem]
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
+        window.contentView = NSHostingView(rootView: ShelfView(model: model))
+        window.setContentSize(frame.size)
+        window.center()
+        return window
+    }
+
+    @MainActor
+    static func toolbarItem(_ id: NSToolbarItem.Identifier, model: ShelfModel) -> NSToolbarItem? {
+        switch id {
+        case titleItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            let label = NSTextField(labelWithString: "Chat Shelf")
+            label.font = .systemFont(ofSize: 13, weight: .semibold)
+            label.textColor = .labelColor
+            item.view = label
+            item.label = "Chat Shelf"
+            return item
+        case quietItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            let host = NSHostingView(rootView: QuietButton(model: model))
+            host.frame.size = host.fittingSize
+            item.view = host
+            item.label = "Quiet"
+            item.toolTip = "Hold back all notifications"
+            return item
+        default:
+            return nil
+        }
+    }
+}
+
+/// Toolbar for windows the app makes itself (screenshots), with no menu actions behind it.
+@MainActor
+final class PlainToolbarDelegate: NSObject, NSToolbarDelegate {
+    let model: ShelfModel
+    init(model: ShelfModel) { self.model = model }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.flexibleSpace, ShelfWindow.titleItem, .flexibleSpace, ShelfWindow.quietItem]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        ShelfWindow.toolbarItem(id, model: model)
+    }
+}

@@ -1,0 +1,151 @@
+import AppKit
+import WebKit
+
+/// Screenshot mode: `ChatShelf.app/Contents/MacOS/ChatShelf --shots <dir>`.
+/// Renders every main-window state in light and dark from a window kept off screen, with the
+/// mockup's made-up accounts on fake local pages. Nothing appears on the person's screen, and no
+/// screen-recording permission is used: the app draws its own window into an image.
+@MainActor
+enum Shots {
+    static let size = NSSize(width: 1200, height: 708)
+
+    static func run(into dir: URL) async -> [URL] {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let model = ShelfModel(mode: .test, file: RunMode.testFile(), notifier: Notifier(live: false))
+        model.updatesDock = false
+        let toolbar = PlainToolbarDelegate(model: model)
+        let window = ShelfWindow.make(model: model, toolbarDelegate: toolbar, frame: NSRect(origin: .zero, size: size))
+        window.allowsOffscreen = true
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        window.orderFrontRegardless()
+        var written: [URL] = []
+        let looks: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
+
+        for (look, name) in looks {
+            window.appearance = NSAppearance(named: name)
+            await settle(window)
+            written += await save("empty-\(look)", window, model, dir)
+        }
+
+        guard let ids = try? await SelfTest.addSamples(to: model), ids.count == 4 else {
+            await finish(model, window)
+            return written
+        }
+        _ = await SelfTest.waitUntil { model.totalUnread == 11 }
+
+        for (look, name) in looks {
+            window.appearance = NSAppearance(named: name)
+            model.select(ids[0])
+            await settle(window)
+            written += await save("accounts-\(look)", window, model, dir)
+
+            model.addPreset = (.business, "Client work")
+            model.sheet = .add
+            await settle(window, waitForSheet: true)
+            written += await save("add-sheet-\(look)", window, model, dir)
+            await closeSheet(model, window)
+
+            model.select(ids[1])
+            _ = try? await model.pages[ids[2]]?.webView.evaluateJavaScript("chatShelfTest.setUnread(12)")
+            _ = await SelfTest.waitUntil { model.unreadCount(ids[2]) == 12 }
+            await settle(window)
+            written += await save("unread-badges-\(look)", window, model, dir)
+            _ = try? await model.pages[ids[2]]?.webView.evaluateJavaScript("chatShelfTest.setUnread(2)")
+            _ = await SelfTest.waitUntil { model.unreadCount(ids[2]) == 2 }
+
+            model.select(ids[0])
+            model.setQuiet(true)
+            await settle(window)
+            written += await save("quiet-on-\(look)", window, model, dir)
+            model.setQuiet(false)
+
+            model.sheet = .rename(ids[0])
+            await settle(window, waitForSheet: true)
+            written += await save("rename-sheet-\(look)", window, model, dir)
+            await closeSheet(model, window)
+
+            model.removing = model.state.book.account(ids[3])
+            await settle(window, waitForSheet: true)
+            written += await save("remove-confirm-\(look)", window, model, dir)
+            model.removing = nil
+            _ = await SelfTest.waitUntil { window.attachedSheet == nil }
+        }
+        await finish(model, window)
+        return written
+    }
+
+    private static func finish(_ model: ShelfModel, _ window: ShelfWindow) async {
+        window.orderOut(nil)
+        window.contentView = nil
+        await model.cleanUpTestRun()
+    }
+
+    private static func closeSheet(_ model: ShelfModel, _ window: NSWindow) async {
+        model.sheet = nil
+        model.addPreset = nil
+        _ = await SelfTest.waitUntil { window.attachedSheet == nil }
+        await settle(window)
+    }
+
+    private static func settle(_ window: NSWindow, waitForSheet: Bool = false) async {
+        if waitForSheet { _ = await SelfTest.waitUntil { window.attachedSheet != nil } }
+        // Let SwiftUI, the page and any sheet animation finish.
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+    }
+
+    private static func save(_ name: String, _ window: NSWindow, _ model: ShelfModel, _ dir: URL) async -> [URL] {
+        guard let rep = await capture(window, model: model), let data = rep.representation(using: .png, properties: [:]) else {
+            print("SHOT failed \(name)")
+            return []
+        }
+        let url = dir.appendingPathComponent("\(name).png")
+        do {
+            try data.write(to: url)
+            return [url]
+        } catch {
+            print("SHOT couldn't write \(name): \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// Draws the window frame (title bar and toolbar included), then the web page, then any sheet.
+    static func capture(_ window: NSWindow, model: ShelfModel) async -> NSBitmapImageRep? {
+        guard let frameView = window.contentView?.superview else { return nil }
+        var pageImage: NSImage?
+        var pageRect = NSRect.zero
+        if let account = model.selected, let webView = model.pages[account.id]?.webView, webView.window === window {
+            pageImage = try? await webView.takeSnapshot(configuration: nil)
+            pageRect = webView.convert(webView.bounds, to: frameView)
+        }
+        var sheetImage: NSImage?
+        var sheetRect = NSRect.zero
+        if let sheet = window.attachedSheet, let sheetView = sheet.contentView?.superview,
+           let sheetRep = sheetView.bitmapImageRepForCachingDisplay(in: sheetView.bounds) {
+            sheetView.cacheDisplay(in: sheetView.bounds, to: sheetRep)
+            let image = NSImage(size: sheetView.bounds.size)
+            image.addRepresentation(sheetRep)
+            sheetImage = image
+            sheetRect = NSRect(x: sheet.frame.minX - window.frame.minX, y: sheet.frame.minY - window.frame.minY,
+                               width: sheet.frame.width, height: sheet.frame.height)
+        }
+        let bounds = frameView.bounds
+        guard let rep = frameView.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        frameView.cacheDisplay(in: bounds, to: rep)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        pageImage?.draw(in: pageRect)
+        if let sheetImage {
+            let shadow = NSShadow()
+            shadow.shadowBlurRadius = 24
+            shadow.shadowOffset = NSSize(width: 0, height: -8)
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
+            shadow.set()
+            sheetImage.draw(in: sheetRect)
+        }
+        NSGraphicsContext.current?.flushGraphics()
+        return rep
+    }
+}
