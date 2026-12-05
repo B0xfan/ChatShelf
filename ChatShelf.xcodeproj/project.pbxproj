@@ -291,6 +291,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Chat Shelf";
+				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Chat Shelf uses the camera only when you record a video note or make a video call in WhatsApp.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 John Hesch";
@@ -302,6 +303,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.1;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf;
 				PRODUCT_MODULE_NAME = ChatShelf;
 				PRODUCT_NAME = ChatShelf;
@@ -321,6 +323,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Chat Shelf";
+				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Chat Shelf uses the camera only when you record a video note or make a video call in WhatsApp.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 John Hesch";
@@ -332,6 +335,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.1;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf;
 				PRODUCT_MODULE_NAME = ChatShelf;
 				PRODUCT_NAME = ChatShelf;
