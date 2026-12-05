@@ -1,0 +1,13 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+# Never commit signing material or secrets.
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
