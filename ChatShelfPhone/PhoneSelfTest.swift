@@ -102,18 +102,18 @@ enum PhoneSelfTest {
         check("signed in, the chats get phone width", await viewport(model.pages[shop.id], becomes: AccountPage.phoneWidth))
 
         // One column, like the WhatsApp app
-        let shopPage = model.pages[shop.id]
-        func page(_ script: String) async -> Bool { (try? await shopPage?.webView.evaluateJavaScript(script)) as? Bool == true }
+        // The page is looked up each time, not kept: a page still held here keeps its login store in use.
+        func page(_ script: String) async -> Bool { (try? await model.pages[shop.id]?.webView.evaluateJavaScript(script)) as? Bool == true }
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
-        await js(shopPage, "document.querySelector('#pane-side [role=listitem]').click()")
+        await js(model.pages[shop.id], "document.querySelector('#pane-side [role=listitem]').click()")
         check("tapping a chat opens it full screen", await eventually { model.openChats.contains(shop.id) })
         check("the open chat replaces the list",
               await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-hide') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
-        await js(shopPage, "document.getElementById('cs-back').click()")
+        await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
         check("the list shows again", await page("document.getElementById('pane-side').hasAttribute('data-cs-pane')"))
-        check("New chat without WhatsApp's button does nothing", (try? await shopPage?.webView.evaluateJavaScript("chatShelfNewChat()")) as? Bool == false)
+        check("New chat without WhatsApp's button does nothing", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("chatShelfNewChat()")) as? Bool == false)
 
         // Hide chats when leaving
         model.leaving(background: false)

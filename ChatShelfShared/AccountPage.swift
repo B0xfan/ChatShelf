@@ -200,6 +200,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     /// found by where they sit, not by WhatsApp's changing class names.
     private static let phoneScript = #"""
     (() => {
+      const phone = '\#(phoneWidth)';
       let want = 'width=1024', on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
       const html = document.documentElement;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
@@ -216,12 +217,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-hide] { display: none !important; }
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
-        html.cs-one:not(.cs-chat) #pane-side { padding-bottom: 96px !important; box-sizing: border-box; }
-        html.cs-one.cs-chat #main header { padding-left: 64px !important; }
+        html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }
         #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
           border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
           align-items: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
-        html.cs-one.cs-chat #cs-back { display: flex; }
+        html.cs-one.cs-chat:not(.cs-panel) #cs-back { display: flex; }
+        @media (prefers-color-scheme: dark) { #cs-back { background: #202c33; color: #e9edef; border-color: #313d45; } }
       `;
       const back = document.createElement('button');
       back.id = 'cs-back';
@@ -234,8 +235,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         const side = document.getElementById('pane-side');
         if (!side) return null;
         if (row && row.isConnected && row.contains(side)) return row;
-        const wide = innerWidth >= 700;
-        const other = document.getElementById('main') || document.elementFromPoint(wide ? innerWidth * 0.8 : innerWidth - 4, innerHeight / 2);
+        // Searched at computer width only (the page goes back to it while searching), where the right column is on screen.
+        const other = document.getElementById('main') || (innerWidth >= 700 ? document.elementFromPoint(innerWidth * 0.8, innerHeight / 2) : null);
         if (!other || other.contains(side) || side.contains(other)) return null;
         let found = side.parentElement;
         while (found && !found.contains(other)) found = found.parentElement;
@@ -256,21 +257,34 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
       const mark = () => {
         const side = document.getElementById('pane-side'), main = document.getElementById('main');
-        if (!find()) return;
+        // Phone width only once the columns are found; until then the page stays at computer width and is searched again.
+        const found = find();
+        const width = found ? phone : 'width=1024';
+        if (want !== width) { want = width; fit(); }
+        if (!found) return;
         if (view === 'chat' && !main) { setView('list'); return; }
-        const list = paneOf(side), keep = view === 'chat' ? paneOf(main) : list;
+        const list = paneOf(side), chat = view === 'chat' ? paneOf(main) : null;
+        // A panel WhatsApp opens beside the chat (contact info, search, media) shows full screen; its own close button ends it.
+        const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => c.childElementCount && c.textContent.trim());
+        html.classList.toggle('cs-panel', !!panel);
+        const keep = panel || chat || list;
+        // Marks are only written when missing: WhatsApp's page changes many times a second.
         for (const c of row.children) {
-          if (c === keep) { c.setAttribute('data-cs-pane', ''); c.removeAttribute('data-cs-hide'); }
-          else { c.setAttribute('data-cs-hide', ''); c.removeAttribute('data-cs-pane'); }
+          const [add, drop] = c === keep ? ['data-cs-pane', 'data-cs-hide'] : ['data-cs-hide', 'data-cs-pane'];
+          if (!c.hasAttribute(add)) c.setAttribute(add, '');
+          if (c.hasAttribute(drop)) c.removeAttribute(drop);
         }
         // WhatsApp's own top bar over the list; Chat Shelf's buttons take its place. Drawers keep theirs.
         for (let n = side; n && n !== list && n.parentElement; n = n.parentElement) {
-          for (const s of n.parentElement.children) if (s !== n && s.tagName === 'HEADER') s.setAttribute('data-cs-hide', '');
+          for (const s of n.parentElement.children) if (s !== n && s.tagName === 'HEADER' && !s.hasAttribute('data-cs-hide')) s.setAttribute('data-cs-hide', '');
         }
+        if (view !== 'chat') return;
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
         const count = unread ? unread[1] : '';
         if (back.lastChild.textContent !== count) back.lastChild.textContent = count;
+        const room = back.offsetWidth ? back.offsetWidth + 16 + 'px' : '';
+        if (room && html.style.getPropertyValue('--cs-back') !== room) html.style.setProperty('--cs-back', room);
         back.setAttribute('aria-label', count ? `Back to chats, ${count} unread` : 'Back to chats');
         const header = main && main.querySelector('header');
         const r = header && header.getBoundingClientRect();
@@ -291,11 +305,24 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const closeChat = () => {
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+        lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
         setView('list');
+        // If WhatsApp ignored Escape, its chat menu has Close chat.
+        setTimeout(() => {
+          const icon = document.getElementById('main') && document.querySelector('#main header [data-icon="menu"], #main header [aria-label="Menu"], #main header [title="Menu"]');
+          const menu = icon && (icon.closest('button, [role=button]') || icon);
+          if (!menu || view !== 'list') return;
+          menu.click();
+          setTimeout(() => {
+            const item = [...document.querySelectorAll('[role=application] li, [role=menuitem], li[role=button]')]
+              .find(e => /^(close chat|cerrar chat)$/i.test(e.textContent.trim()));
+            (item || menu).click();   // no Close chat: shut the menu again
+          }, 250);
+        }, 300);
       };
       const tick = () => {
         queued = false;
-        if (!on) return;
+        if (!on || document.hidden) return;
         const main = document.getElementById('main'), key = chatKey(main);
         // A chat was opened: from the list, a search or a new chat.
         if (main && key && (main !== lastMain || key !== lastKey)) setView('chat'); else mark();
@@ -313,10 +340,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           setView('list');
         } else if (!signedIn && on) {
           on = false;
-          html.classList.remove('cs-one', 'cs-chat');
+          html.classList.remove('cs-one', 'cs-chat', 'cs-panel');
           if (view !== 'list') { view = 'list'; send({ type: 'view', chat: false }); }
         }
-        want = signedIn ? 'width=device-width, initial-scale=1' : 'width=1024';
+        want = signedIn && row ? phone : 'width=1024';
         fit();
       };
       // Chat Shelf's New chat button: WhatsApp's own, which sits in the hidden top bar.
@@ -335,7 +362,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         }
       }, true);
       new MutationObserver(() => { if (on && !queued) { queued = true; setTimeout(tick, 60); } })
-        .observe(document.body, { childList: true, subtree: true, characterData: true });
+        .observe(document.body, { childList: true, subtree: true });
+      // Accounts not on screen skip the work above and catch up when shown.
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
       new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
       send({ type: 'view', chat: false });
       fit();

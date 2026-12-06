@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// The whole app: the accounts row and WhatsApp's page, or the first-open screen when there are no accounts.
+/// The whole app: WhatsApp's page and the account bar, or the first-open screen when there are no accounts.
 struct PhoneRoot: View {
     @ObservedObject var model: PhoneModel
     @State private var newName = ""
@@ -49,7 +49,7 @@ struct ShelfScreen: View {
     let account: Account
 
     var body: some View {
-        let chatOpen = model.openChats.contains(account.id) && !model.chatsHidden
+        let chatOpen = model.openChats.contains(account.id) && !model.chatsHidden && !model.failedLoads.contains(account.id)
         let signingIn = model.signedOut.contains(account.id)
         VStack(spacing: 0) {
             if !chatOpen {
@@ -89,10 +89,9 @@ struct ShelfScreen: View {
                                     button: "Try Again") { model.pages[account.id]?.load() }
                     }
                 }
-                // The chat list runs under the floating account bar; an open chat's message box stays above the home bar.
-                .ignoresSafeArea(.container, edges: chatOpen ? [] : .bottom)
         }
-        .overlay(alignment: .bottom) {
+        // WhatsApp's page ends above the account bar, so the last chats, its drawers and the sign-in page stay reachable.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if !chatOpen { AccountBar(model: model) }
         }
     }
