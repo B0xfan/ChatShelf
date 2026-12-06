@@ -4,6 +4,8 @@ import Foundation
 /// so WhatsApp Web's alerts come to Chat Shelf, which decides whether to show them.
 enum Bridge {
     static let handlerName = "chatShelf"
+    /// WhatsApp's "link a device" QR code. The agent's chat reader uses the same test.
+    static let signedOutSelector = "[data-ref], canvas[aria-label]"
 
     static let script = """
     (function () {
@@ -28,6 +30,16 @@ enum Bridge {
         if (typeof callback === "function") { callback("granted"); }
         return Promise.resolve("granted");
       };
+      // Which screen shows: the QR code (signed out) or the chat list (signed in). Anything else, such as
+      // loading or the code refreshing, says nothing, so the warning never flickers. Checked whenever the page
+      // changes, not on a timer, because WebKit slows the timers of accounts in the background.
+      var screen = "";
+      new MutationObserver(function () {
+        // Signed in, the chat list stays put: one quick lookup by id, so WhatsApp's busy page isn't slowed.
+        if (screen === "in" && document.getElementById("pane-side")) { return; }
+        var now = document.getElementById("pane-side") ? "in" : (document.querySelector('\(signedOutSelector)') ? "out" : "");
+        if (now && now !== screen) { screen = now; send({ type: "signin", signedIn: now === "in" }); }
+      }).observe(document, { childList: true, subtree: true });
       try {
         Object.defineProperty(window, "Notification", { value: ShelfNotification, writable: true, configurable: true });
       } catch (e) { window.Notification = ShelfNotification; }

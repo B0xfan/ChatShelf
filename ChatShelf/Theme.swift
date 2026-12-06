@@ -10,6 +10,10 @@ enum Theme {
     static let personal = Color(hex: 0x1F8A5B)
     static let business = Color(hex: 0x0F6B63)
     static let badge = Color(hex: 0xE31B23)
+    /// A muted account's count: still there, but not calling for attention.
+    static let badgeMuted = Color(hex: 0x8E8E93)
+    static let warning = Color(hex: 0xC25A00)
+    static let warningText = dynamic(light: 0x8A3F00, dark: 0xFFB066)
 
     static let sidebar = dynamic(light: 0xECECEF, dark: 0x252527)
     static let tileSelected = dynamic(light: 0xFFFFFF, dark: 0x3A3A3C)
@@ -23,7 +27,34 @@ enum Theme {
     static let tileText = dynamic(light: 0x3A3A3C, dark: 0xD1D1D6)
     static let placeholderArt = dynamic(light: 0xE8F6EE, dark: 0x1F3A2C)
 
-    static func color(for kind: AccountKind) -> Color { kind == .business ? business : personal }
+    static func color(for account: Account) -> Color {
+        guard let color = account.color else { return account.kind == .business ? business : personal }
+        return Color(nsColor: nsColor(color))
+    }
+
+    /// Six tile colors, each a step apart in lightness as well as hue (L* 51, 48, 45, 40, 36, 30), all keeping
+    /// the white W at 4.3:1 or better and standing off the dark sidebar (L* 15).
+    static func nsColor(_ color: AccountColor) -> NSColor {
+        switch color {
+        case .green: return NSColor(hex: 0x1F8A5B)
+        case .blue: return NSColor(hex: 0x2F6FD0)
+        case .orange: return NSColor(hex: 0xA8520C)
+        case .teal: return NSColor(hex: 0x0F6B63)
+        case .graphite: return NSColor(hex: 0x55555B)
+        case .purple: return NSColor(hex: 0x53309C)
+        }
+    }
+
+    /// A colored dot for the Color menu. Not a template image, so the menu keeps its color.
+    static func swatch(_ color: AccountColor) -> NSImage {
+        let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            nsColor(color).setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
 
     static func kindText(_ kind: AccountKind) -> Color {
         kind == .business ? dynamic(light: 0x0F6B63, dark: 0x5FC7B9) : secondaryText

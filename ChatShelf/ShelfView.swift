@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 /// The main window: the account sidebar and the chosen account's WhatsApp page.
@@ -45,6 +46,8 @@ struct ShelfView: View {
 
 struct SidebarView: View {
     @ObservedObject var model: ShelfModel
+    @State private var dragging: UUID?
+    @State private var dropTarget: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,12 +56,29 @@ struct SidebarView: View {
                     ForEach(model.accounts) { account in
                         Button { model.select(account.id) } label: {
                             AccountTile(account: account, unread: model.unreadCount(account.id),
-                                        selected: model.state.book.selectedID == account.id)
+                                        selected: model.state.book.selectedID == account.id,
+                                        signedOut: model.signedOut.contains(account.id))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help(account.name)
                         .contextMenu { AccountMenu(model: model, account: account) }
+                        .overlay(alignment: lineEdge(account.id)) {
+                            if dropTarget == account.id {
+                                Capsule().fill(Theme.personal).frame(width: 80, height: 3).offset(y: lineEdge(account.id) == .top ? -5.5 : 5.5)
+                            }
+                        }
+                        .onDrag {
+                            dragging = account.id
+                            // A private type, so a tile dropped on the WhatsApp page can't type anything into a chat.
+                            let item = NSItemProvider()
+                            item.registerDataRepresentation(forTypeIdentifier: UTType.chatShelfAccount.identifier, visibility: .ownProcess) { done in
+                                done(Data(account.id.uuidString.utf8), nil)
+                                return nil
+                            }
+                            return item
+                        }
+                        .onDrop(of: [.chatShelfAccount], delegate: TileDrop(target: account.id, dragging: $dragging, dropTarget: $dropTarget, model: model))
                     }
                 }
                 .padding(.vertical, 12)
@@ -73,41 +93,50 @@ struct AccountTile: View {
     let account: Account
     let unread: Int
     let selected: Bool
+    var signedOut = false
 
     var body: some View {
         VStack(spacing: 3) {
             RoundedRectangle(cornerRadius: 12)
-                .fill(Theme.color(for: account.kind))
+                .fill(Theme.color(for: account))
                 .frame(width: 40, height: 40)
                 .overlay(Text(account.kind.badgeLetter)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white))
+                .opacity(signedOut ? 0.55 : 1)
                 .overlay(alignment: .topTrailing) {
-                    if let text = UnreadCount.badgeText(unread) {
+                    if let text = signedOut ? "!" : UnreadCount.badgeText(unread) {
                         Text(text)
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 18, minHeight: 18)
-                            .background(Capsule().fill(Theme.badge))
+                            .background(Capsule().fill(signedOut ? Theme.warning : account.muted ? Theme.badgeMuted : Theme.badge))
                             .overlay(Capsule().strokeBorder(selected ? Theme.tileSelected : Theme.sidebar, lineWidth: 2).padding(-2))
                             .fixedSize()
                             .offset(x: 6, y: -5)
                     }
                 }
                 .padding(.bottom, 1)
-            Text(account.name)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(selected ? Theme.primaryText : Theme.tileText)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .frame(maxWidth: 88)
-            Text(account.kind.label)
+            HStack(spacing: 3) {
+                if account.muted {
+                    Image(systemName: "bell.slash")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Text(account.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(selected ? Theme.primaryText : Theme.tileText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: 88)
+            Text(signedOut ? "Signed out" : account.kind.label)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.kindText(account.kind))
+                .foregroundStyle(signedOut ? Theme.warningText : Theme.kindText(account.kind))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
-                .background(Capsule().fill(Theme.kindFill(account.kind)))
+                .background(Capsule().fill(signedOut ? Theme.warning.opacity(0.18) : Theme.kindFill(account.kind)))
         }
         .padding(.top, 8)
         .padding(.bottom, 7)
@@ -127,8 +156,9 @@ struct AccountTile: View {
     }
 
     private var accessibilityText: String {
-        var parts = [account.name, account.kind.label]
+        var parts = [account.name, signedOut ? "Signed out" : account.kind.label]
         if unread > 0 { parts.append("\(unread) unread") }
+        if account.muted { parts.append("muted") }
         return parts.joined(separator: ", ")
     }
 }
@@ -144,9 +174,65 @@ struct AccountMenu: View {
         } else {
             Button("Mark as Personal") { model.setKind(account.id, to: .personal) }
         }
-        Button("Reload Account") { model.pages[account.id]?.reload() }
         Divider()
+        Button(account.muted ? "Unmute Notifications" : "Mute Notifications") { model.setMuted(account.id, !account.muted) }
+        Picker("Color", selection: Binding(get: { account.color }, set: { model.setColor(account.id, $0) })) {
+            ForEach(AccountColor.allCases, id: \.self) { color in
+                Label { Text(color.label) } icon: { Image(nsImage: Theme.swatch(color)) }
+                    .tag(AccountColor?.some(color))
+            }
+            Divider()
+            Text("Default").tag(AccountColor?.none)
+        }
+        Divider()
+        Button("Move Up") { model.move(account.id, by: -1) }
+            .disabled(model.state.book.neighbor(of: account.id, -1) == nil)
+        Button("Move Down") { model.move(account.id, by: 1) }
+            .disabled(model.state.book.neighbor(of: account.id, 1) == nil)
+        Divider()
+        Button("Reload Account") { model.pages[account.id]?.reload() }
+            .keyboardShortcut("r")
         Button("Remove…") { model.removing = account }
+    }
+}
+
+extension UTType {
+    // A dynamic type: an exported one would need its own Info.plist entry, and this one never leaves the app.
+    static let chatShelfAccount = UTType(filenameExtension: "chatshelf-account", conformingTo: .data) ?? .data
+}
+
+private extension SidebarView {
+    /// The green line goes on the side the dragged tile will land: above when moving up, below when moving down.
+    func lineEdge(_ target: UUID) -> Alignment {
+        let index = { (id: UUID?) in model.accounts.firstIndex { $0.id == id } ?? 0 }
+        return index(dragging) > index(target) ? .top : .bottom
+    }
+}
+
+/// Dropping a dragged tile on another puts it in that tile's place.
+struct TileDrop: DropDelegate {
+    let target: UUID
+    @Binding var dragging: UUID?
+    @Binding var dropTarget: UUID?
+    let model: ShelfModel
+
+    func validateDrop(info: DropInfo) -> Bool { dragging != nil }
+
+    func dropEntered(info: DropInfo) {
+        dropTarget = dragging == target ? nil : target
+    }
+
+    func dropExited(info: DropInfo) {
+        if dropTarget == target { dropTarget = nil }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dragging = nil; dropTarget = nil }
+        guard let dragging else { return false }
+        MainActor.assumeIsolated { model.move(dragging, to: target) }
+        return true
     }
 }
 
@@ -189,7 +275,11 @@ struct WindowTitle: View {
             Text(model.selected?.name ?? "Chat Shelf")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-            if let account = model.selected {
+            if let account = model.selected, model.signedOut.contains(account.id) {
+                Text("Signed out · scan the code with your phone to link it again")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.warningText)
+            } else if let account = model.selected {
                 Text(([account.kind.label] + [UnreadCount.headerText(model.unreadCount(account.id))].compactMap { $0 })
                         .joined(separator: " · "))
                     .font(.system(size: 11))

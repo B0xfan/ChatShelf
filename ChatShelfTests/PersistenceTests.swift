@@ -24,8 +24,10 @@ final class PersistenceTests: XCTestCase {
     func testRoundTrip() throws {
         var state = ShelfState()
         let home = try state.book.add(name: "Home", kind: .personal)
-        try state.book.add(name: "Surf Shop", kind: .business)
+        let shop = try state.book.add(name: "Surf Shop", kind: .business)
         state.book.select(home.id)
+        state.book.setMuted(shop.id, true)
+        state.book.setColor(home.id, .orange)
         state.quiet = true
         state.soundOn = false
         state.appearance = .dark
@@ -76,5 +78,23 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(loaded.book.selectedID, id)
         XCTAssertTrue(loaded.notificationsOn)
         XCTAssertFalse(loaded.quiet)
+        // Saved before Mute and Color existed: not muted, today's green.
+        XCTAssertEqual(loaded.book.accounts.first?.name, "Home")
+        XCTAssertEqual(loaded.book.accounts.first?.muted, false)
+        XCTAssertNil(loaded.book.accounts.first?.color)
+    }
+
+    func testUnknownColorKeepsTheAccount() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = ShelfFile(directory: dir)
+        let id = UUID(), store = UUID()
+        let json = """
+        {"book":{"accounts":[{"id":"\(id.uuidString)","name":"Home","kind":"personal","dataStoreID":"\(store.uuidString)","muted":true,"color":"pink"}]}}
+        """
+        try Data(json.utf8).write(to: file.url)
+        let account = file.load().book.accounts.first
+        XCTAssertEqual(account?.dataStoreID, store)
+        XCTAssertEqual(account?.muted, true)
+        XCTAssertNil(account?.color)
     }
 }

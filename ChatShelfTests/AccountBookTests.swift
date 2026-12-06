@@ -94,7 +94,38 @@ final class AccountBookTests: XCTestCase {
         let a = try book.add(name: "A", kind: .personal)
         let b = try book.add(name: "B", kind: .personal)
         let c = try book.add(name: "C", kind: .personal)
-        book.move(c.id, before: a.id)
+        book.move(c.id, to: a.id)
         XCTAssertEqual(book.accounts.map(\.id), [c.id, a.id, b.id])
+        // Moving down lands below the target, as the drag's green line shows.
+        book.move(c.id, to: a.id)
+        XCTAssertEqual(book.accounts.map(\.id), [a.id, c.id, b.id])
+        book.move(a.id, to: b.id)
+        XCTAssertEqual(book.accounts.map(\.id), [c.id, b.id, a.id])
+        book.move(a.id, to: UUID())
+        XCTAssertEqual(book.accounts.map(\.id), [c.id, b.id, a.id])
+    }
+
+    func testNeighborsStopAtTheEnds() throws {
+        var book = AccountBook()
+        let a = try book.add(name: "A", kind: .personal)
+        let b = try book.add(name: "B", kind: .personal)
+        XCTAssertNil(book.neighbor(of: a.id, -1))
+        XCTAssertEqual(book.neighbor(of: a.id, 1), b.id)
+        XCTAssertEqual(book.neighbor(of: b.id, -1), a.id)
+        XCTAssertNil(book.neighbor(of: b.id, 1))
+    }
+
+    func testMuteAndColor() throws {
+        var book = AccountBook()
+        let a = try book.add(name: "A", kind: .personal)
+        XCTAssertFalse(a.muted)
+        XCTAssertNil(a.color)
+        book.setMuted(a.id, true)
+        book.setColor(a.id, .purple)
+        XCTAssertEqual(book.account(a.id)?.muted, true)
+        XCTAssertEqual(book.account(a.id)?.color, .purple)
+        book.setColor(a.id, nil)
+        XCTAssertNil(book.account(a.id)?.color)
+        XCTAssertEqual(AccountColor.allCases.map(\.label), ["Green", "Teal", "Blue", "Purple", "Orange", "Graphite"])
     }
 }

@@ -76,8 +76,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     // MARK: WhatsApp Web asking for a notification
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let notice = WebNotification(body: message.body) else { return }
-        model?.received(notice, from: accountID)
+        guard message.frameInfo.isMainFrame else { return }
+        if let report = message.body as? [String: Any], report["type"] as? String == "signin", let signedIn = report["signedIn"] as? Bool {
+            model?.setSignedIn(signedIn, for: accountID)
+        } else if let notice = WebNotification(body: message.body) {
+            model?.received(notice, from: accountID)
+        }
     }
 
     // MARK: Navigation: WhatsApp stays in the window, other links open in the browser

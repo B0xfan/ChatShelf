@@ -59,11 +59,27 @@ struct AccountBook: Codable, Equatable {
         if account(id) != nil { selectedID = id }
     }
 
-    mutating func move(_ id: UUID, before target: UUID) {
-        guard id != target, let from = accounts.firstIndex(where: { $0.id == id }) else { return }
-        let moving = accounts.remove(at: from)
-        let to = accounts.firstIndex(where: { $0.id == target }) ?? accounts.count
-        accounts.insert(moving, at: to)
+    mutating func setMuted(_ id: UUID, _ muted: Bool) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].muted = muted
+    }
+
+    mutating func setColor(_ id: UUID, _ color: AccountColor?) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].color = color
+    }
+
+    /// Puts the account where `target` is now: above it when moving up, below it when moving down.
+    mutating func move(_ id: UUID, to target: UUID) {
+        guard let from = accounts.firstIndex(where: { $0.id == id }),
+              let to = accounts.firstIndex(where: { $0.id == target }), from != to else { return }
+        accounts.insert(accounts.remove(at: from), at: to)
+    }
+
+    /// The account one place above (-1) or below (+1), if there is one.
+    func neighbor(of id: UUID, _ step: Int) -> UUID? {
+        guard let index = accounts.firstIndex(where: { $0.id == id }), accounts.indices.contains(index + step) else { return nil }
+        return accounts[index + step].id
     }
 
     /// After loading from disk: a selection that points nowhere falls back to the first account.

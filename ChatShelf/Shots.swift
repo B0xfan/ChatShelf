@@ -51,6 +51,31 @@ enum Shots {
             await settle(window)
             written += await save("accounts-\(look)", window, model, dir)
 
+            // Signed out: Home's page shows WhatsApp's QR code (a stand-in on the fake page).
+            if let page = model.pages[ids[0]] {
+                _ = try? await page.webView.evaluateJavaScript("chatShelfTest.signOut()")
+                _ = await SelfTest.waitUntil { model.signedOut.contains(ids[0]) }
+                await settle(window)
+                written += await save("signed-out-\(look)", window, model, dir)
+                _ = try? await page.webView.evaluateJavaScript("chatShelfTest.signIn()")
+                _ = await SelfTest.waitUntil { !model.signedOut.contains(ids[0]) }
+            }
+
+            // Surf Shop muted: gray count and the crossed-out bell.
+            model.setMuted(ids[1], true)
+            await settle(window)
+            written += await save("muted-\(look)", window, model, dir)
+            model.setMuted(ids[1], false)
+
+            // All six colors side by side, with two extra accounts for the last two.
+            let extra = [try? model.addAccount(name: "Studio", kind: .business), try? model.addAccount(name: "Café", kind: .personal)].compactMap { $0 }
+            for (id, color) in zip(ids + extra.map(\.id), AccountColor.allCases) { model.setColor(id, color) }
+            model.select(ids[0])
+            await settle(window)
+            written += await save("colors-\(look)", window, model, dir)
+            for id in ids { model.setColor(id, nil) }
+            for account in extra { await model.remove(account.id) }
+
             model.addPreset = (.business, "Client work")
             model.sheet = .add
             await settle(window, waitForSheet: true)

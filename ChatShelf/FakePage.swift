@@ -65,7 +65,13 @@ enum FakePage {
             setUnread: function (n) { document.title = n > 0 ? "(" + n + ") WhatsApp" : "WhatsApp"; return document.title; },
             notify: function (title, body) { new Notification(title, { body: body }); return true; },
             permission: function () { return Notification.permission; },
-            draft: function () { return document.querySelector("#main footer [contenteditable]").textContent; }
+            draft: function () { return document.querySelector("#main footer [contenteditable]").textContent; },
+            // Swaps the chat list for a stand-in of WhatsApp's QR code, and back.
+            signOut: function () { var list = document.getElementById("pane-side"); if (list) { list.id = "pane-side-hidden"; }
+              if (!document.querySelector("[data-ref]")) { var code = document.createElement("div"); code.setAttribute("data-ref", "test"); document.body.appendChild(code); }
+              return true; },
+            signIn: function () { var code = document.querySelector("[data-ref]"); if (code) { code.remove(); }
+              var list = document.getElementById("pane-side-hidden"); if (list) { list.id = "pane-side"; } return true; }
           };
         </script>
         </body></html>

@@ -23,6 +23,8 @@ final class ShelfModel: ObservableObject {
     @Published var removing: Account?
     /// Accounts whose page last failed to load (no internet, for example). The window offers Try Again.
     @Published private(set) var failedLoads: Set<UUID> = []
+    /// Accounts whose page shows WhatsApp's "link a device" code. Cleared once the chat list shows again.
+    @Published private(set) var signedOut: Set<UUID> = []
 
     let mode: RunMode
     let file: ShelfFile
@@ -108,9 +110,25 @@ final class ShelfModel: ObservableObject {
         save()
     }
 
-    func move(_ id: UUID, before target: UUID) {
-        state.book.move(id, before: target)
+    func setMuted(_ id: UUID, _ muted: Bool) {
+        state.book.setMuted(id, muted)
         save()
+    }
+
+    func setColor(_ id: UUID, _ color: AccountColor?) {
+        state.book.setColor(id, color)
+        save()
+    }
+
+    func move(_ id: UUID, to target: UUID) {
+        state.book.move(id, to: target)
+        save()
+    }
+
+    /// Move Up (-1) and Move Down (+1). Nothing happens at the ends.
+    func move(_ id: UUID, by step: Int) {
+        guard let target = state.book.neighbor(of: id, step) else { return }
+        move(id, to: target)
     }
 
     /// Takes the account off the shelf and deletes its saved login. Other accounts are untouched.
@@ -119,6 +137,7 @@ final class ShelfModel: ObservableObject {
         failedLoads.remove(id)
         pages.removeValue(forKey: id)?.tearDown()
         unread[id] = nil
+        signedOut.remove(id)
         staleAfterWake.remove(id)
         state.pendingStoreRemovals.append(account.dataStoreID)
         save()
@@ -167,11 +186,28 @@ final class ShelfModel: ObservableObject {
 
     func received(_ notice: WebNotification, from id: UUID) {
         guard let account = state.book.account(id) else { return }
-        guard NotificationGate.shouldPost(state) else {
+        guard NotificationGate.shouldPost(state), !account.muted else {
             heldBack += 1
             return
         }
         notifier.post(notice, for: account, sound: NotificationGate.shouldPlaySound(state))
+    }
+
+    /// The page reported which screen it shows. One notification per sign-out, even during Quiet or Mute:
+    /// a signed-out account gets no messages at all. Only the Notifications switch stops it.
+    func setSignedIn(_ signedIn: Bool, for id: UUID) {
+        guard let account = state.book.account(id), signedOut.contains(id) == signedIn else { return }
+        guard !signedIn else {
+            signedOut.remove(id)
+            return
+        }
+        signedOut.insert(id)
+        guard state.notificationsOn, let notice = WebNotification(body: [
+            "title": "\(account.name) is signed out of WhatsApp",
+            "body": "Open Chat Shelf and scan the code with your phone to link it again.",
+            "tag": "signed-out",
+        ]) else { return }
+        notifier.post(notice, for: account, sound: state.soundOn && !account.muted)
     }
 
     func setQuiet(_ on: Bool) {

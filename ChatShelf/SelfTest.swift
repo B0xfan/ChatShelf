@@ -129,12 +129,36 @@ enum SelfTest {
         report.check("rename and relabel keep the same store", renamed?.name == "Familia" && renamed?.kind == .business
                      && model.pages[ids[2]]?.webView.configuration.websiteDataStore.identifier == renamed?.dataStoreID)
 
+        // Mute one account: no notification, but its count still counts
+        model.setMuted(ids[1], true)
+        let postedBefore = model.notifier.posted.count, heldBefore = model.heldBack
+        _ = try? await model.pages[ids[1]]?.webView.evaluateJavaScript("chatShelfTest.notify('Ana', 'Muted?')")
+        _ = await waitUntil { model.heldBack > heldBefore }
+        report.check("a muted account gets no notifications but keeps its count", model.heldBack == heldBefore + 1
+                     && model.notifier.posted.count == postedBefore && model.unreadCount(ids[1]) == 6 && model.totalUnread == 14)
+
+        // Signed out: one notification even during Quiet, cleared by itself once signed back in
+        await checkSignedOut(model, ids[0], &report)
+
+        // Colors and order
+        model.setColor(ids[0], .blue)
+        model.move(ids[3], to: ids[1])
+        model.move(ids[0], by: -1)
+        report.check("color and drag order are kept; Move Up stops at the top", model.state.book.account(ids[0])?.color == .blue
+                     && model.accounts.map(\.id) == [ids[0], ids[3], ids[1], ids[2]], "\(model.accounts.map(\.name))")
+        model.move(ids[3], by: 1)
+        report.check("Move Down swaps with the next account", model.accounts.map(\.id) == [ids[0], ids[1], ids[3], ids[2]])
+
         // Saved list
         model.select(ids[1])
         model.setQuiet(true)
         let saved = ShelfFile(directory: model.file.directory).load()
-        report.check("account list, last account and Quiet are saved", saved == model.state && saved.book.selectedID == ids[1] && saved.quiet)
+        report.check("account list, last account and Quiet are saved", saved == model.state && saved.book.selectedID == ids[1] && saved.quiet
+                     && saved.book.account(ids[1])?.muted == true && saved.book.account(ids[0])?.color == .blue)
         model.setQuiet(false)
+        model.setMuted(ids[1], false)
+        model.setColor(ids[0], nil)
+        model.move(ids[3], to: ids[2])
 
         // Sleep and wake
         model.select(ids[0])
@@ -238,6 +262,35 @@ enum SelfTest {
         report.check("test stores and file cleaned up", remaining.allSatisfy { !after.contains($0) }
                      && !FileManager.default.fileExists(atPath: model.file.directory.path))
         return report
+    }
+
+    static func checkSignedOut(_ model: ShelfModel, _ id: UUID, _ report: inout Report) async {
+        guard let webView = model.pages[id]?.webView else { return report.check("signed-out page", false) }
+        model.setQuiet(true)
+        let before = model.notifier.posted.count
+        _ = try? await webView.evaluateJavaScript("chatShelfTest.signOut()")
+        let out = await waitUntil { model.signedOut.contains(id) }
+        let notice = model.notifier.posted.last
+        report.check("a signed-out account is flagged with one notification, even during Quiet", out && model.notifier.posted.count == before + 1
+                     && notice?.notice.title == "Home is signed out of WhatsApp" && notice?.accountID == id, "\(model.notifier.posted.count - before)")
+        var agentCode = ""
+        do { _ = try await ChatReader.run("list", on: webView) } catch let error as AgentError { agentCode = error.code } catch {}
+        report.check("the agent sees the same signed-out screen", agentCode == "signed_out", agentCode)
+        // WhatsApp refreshing the code (a moment with neither screen) must not repeat the notification.
+        _ = try? await webView.evaluateJavaScript("document.querySelector('[data-ref]').remove(); 0")
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        _ = try? await webView.evaluateJavaScript("chatShelfTest.signOut()")
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        report.check("no second notification for the same sign-out", model.signedOut.contains(id) && model.notifier.posted.count == before + 1)
+        _ = try? await webView.evaluateJavaScript("chatShelfTest.signIn()")
+        let back = await waitUntil { !model.signedOut.contains(id) }
+        _ = try? await webView.evaluateJavaScript("chatShelfTest.signOut()")
+        let again = await waitUntil { model.notifier.posted.count == before + 2 }
+        report.check("signing back in clears the warning; a new sign-out notifies again", back && again,
+                     "back \(back) posted \(model.notifier.posted.count - before)")
+        _ = try? await webView.evaluateJavaScript("chatShelfTest.signIn()")
+        _ = await waitUntil { !model.signedOut.contains(id) }
+        model.setQuiet(false)
     }
 
     /// Runs the agent commands against a fake page, over a throwaway socket like the CLI uses.

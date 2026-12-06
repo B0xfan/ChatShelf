@@ -22,7 +22,7 @@ enum ChatReader {
     static let script = """
     const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
     const fail = (code, message) => ({ ok: false, code: code, message: message });
-    const signedOut = !!document.querySelector("[data-ref], canvas[aria-label]");
+    const signedOut = !!document.querySelector('\(Bridge.signedOutSelector)');
     const notReady = signedOut
       ? fail("signed_out", "this account is signed out of WhatsApp: it shows the QR code. John needs to link it again in Chat Shelf.")
       : fail("not_ready", "WhatsApp is not showing its chat list in this account yet. It may still be loading. Try again in a minute.");
