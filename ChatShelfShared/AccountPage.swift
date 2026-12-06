@@ -412,7 +412,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return name ? (name.getAttribute('title') || name.textContent || '').trim() : '';
       };
       // Escape is WhatsApp's own way to close a chat, so it stops counting new messages there as read.
+      let closedAt = 0;
       const closeChat = () => {
+        closedAt = Date.now();
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
         lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
@@ -489,7 +491,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       // Tapping the chat that is already open (if Escape didn't close it) shows it again.
       document.addEventListener('click', (e) => {
         if (on && view === 'list' && e.target.closest && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]')) {
-          setTimeout(() => { if (document.getElementById('main')) setView('chat'); }, 400);
+          // Not if Back was pressed in the meantime: that chat stays closed.
+          const at = Date.now();
+          setTimeout(() => { if (closedAt < at && document.getElementById('main')) setView('chat'); }, 400);
         }
       }, true);
       new MutationObserver(() => { if (on && !queued) { queued = true; setTimeout(tick, 60); } })

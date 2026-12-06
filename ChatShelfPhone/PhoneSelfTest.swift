@@ -135,7 +135,11 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
-        check("the list shows again", await page("document.getElementById('pane-side').hasAttribute('data-cs-pane')"))
+        // Checked again after the moment in which a tap's late reopen could have fired.
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        let listBack = await page("document.getElementById('pane-side').hasAttribute('data-cs-pane') && !document.documentElement.classList.contains('cs-chat')")
+        check("the list shows again", listBack)
+        if !listBack { print("SELFTEST state:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("document.documentElement.className + ' | side: ' + [...document.getElementById('pane-side').attributes].map(a => a.name).join(' ')")) ?? "none") }
         check("New chat without WhatsApp's button does nothing", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("chatShelfNewChat()")) as? Bool == false)
 
         // Hide chats when leaving
