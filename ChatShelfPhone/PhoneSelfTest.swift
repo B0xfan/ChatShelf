@@ -115,6 +115,7 @@ enum PhoneSelfTest {
         check("signed in, the page fits the screen", fits)
         if !fits { print("SELFTEST sizes:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("JSON.stringify([innerWidth, screen.width, document.documentElement.scrollWidth, document.querySelector('[data-cs-row]') && document.querySelector('[data-cs-row]').getBoundingClientRect().width])")) ?? "none") }
         check("signed in, the text is drawn bigger", await pageBecomes("Math.abs(visualViewport.scale - \(AccountPage.phoneTextScale)) < 0.01"))
+        check("signed in, iPhone's own font", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontFamily.includes('system')"))
         check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
@@ -122,6 +123,10 @@ enum PhoneSelfTest {
         check("tapping a chat opens it full screen", await eventually { model.openChats.contains(shop.id) })
         check("the open chat replaces the list",
               await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-hide') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
+        // A GIF as WhatsApp sizes it: a 330-wide box 62 in from the left (measured on John's phone).
+        await js(model.pages[shop.id], "document.querySelector('#main .log').insertAdjacentHTML('beforeend', '<div id=cs-gif style=\\'margin-left:62px;width:336px\\'><div style=\\'width:330px\\'><img style=\\'width:330px;height:192px;display:block\\'></div></div>')")
+        check("a GIF in an open chat fits the screen", await pageBecomes("document.querySelector('#cs-gif img').getBoundingClientRect().right <= innerWidth + 1"))
+        await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
         check("the list shows again", await page("document.getElementById('pane-side').hasAttribute('data-cs-pane')"))

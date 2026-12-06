@@ -70,6 +70,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // No desktop content mode: it keeps the page at least computer width, so phone width ran off the screen.
         // The computer browser name (customUserAgent) is what WhatsApp checks; the sign-in page gets computer width from the script.
         configuration.allowsInlineMediaPlayback = true
+        // GIFs are short silent videos that play by themselves; iPhone's default waits for a tap, which left them blank.
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         scripts.addUserScript(WKUserScript(source: Self.phoneScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
@@ -223,6 +225,19 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     func layoutReport() async -> String {
         let script = #"""
         (() => {
+          // Taps on the page from now on (what kind, on which element, whether a chat is open), for the one-tap check.
+          if (!window.csTaps) {
+            window.csTaps = [];
+            const t0 = Date.now();
+            for (const type of ['touchstart', 'touchend', 'mouseover', 'mousedown', 'mouseup', 'click'])
+              document.addEventListener(type, e => {
+                const el = e.target.closest ? e.target : e.target.parentElement;
+                csTaps.push([Date.now() - t0, type, el ? el.tagName.toLowerCase() + (el.getAttribute('role') ? '[' + el.getAttribute('role') + ']' : '') : '?',
+                  e.isTrusted ? 'real' : 'script', document.getElementById('main') ? 'main' : '-', document.documentElement.className.includes('cs-chat') ? 'chat' : 'list',
+                  e.defaultPrevented ? 'stopped' : ''].join(' '));
+                if (csTaps.length > 60) csTaps.shift();
+              }, true);
+          }
           const box = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
             const name = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '')
               + [...e.attributes].filter(a => a.name.startsWith('data-cs')).map(a => '{' + a.name.slice(8) + '}').join('');
@@ -236,7 +251,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           return JSON.stringify({ innerWidth, screen: screen.width, scale: visualViewport ? visualViewport.scale : null,
             pageWidth: document.documentElement.scrollWidth, viewport: [...document.querySelectorAll('meta[name=viewport]')].map(m => m.content),
             classes: document.documentElement.className, platform: navigator.platform, signedIn: !!side,
-            nameFont: title ? getComputedStyle(title).fontSize : null, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain }, null, 1);
+            nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain }, null, 1);
         })()
         """#
         return (try? await webView.evaluateJavaScript(script)) as? String ?? "no report"
@@ -266,6 +281,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
+        html.cs-one img[data-cs-fit], html.cs-one video[data-cs-fit] { object-fit: cover; }
+        /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
+        html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
         html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }
         #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
           border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
@@ -334,6 +352,13 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             if (name && !name.hasAttribute('data-cs-name')) name.setAttribute('data-cs-name', '');
           }
           return;
+        }
+        // Photos, GIFs and videos are sized for a computer (330 wide) and ran off the right side: each box too wide gets the room left on screen.
+        for (const media of main ? main.querySelectorAll('img:not([data-cs-fit]), video:not([data-cs-fit])') : []) {
+          for (let n = media, r; n && n !== main && (r = n.getBoundingClientRect()).right > innerWidth + 1; n = n.parentElement) {
+            n.setAttribute('data-cs-fit', '');
+            n.style.setProperty('max-width', Math.max(0, innerWidth - r.left - 8) + 'px', 'important');
+          }
         }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
