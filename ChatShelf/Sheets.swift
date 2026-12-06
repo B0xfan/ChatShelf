@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Add an account": WhatsApp, Personal or Business, and a name for the sidebar.
+/// "Add an account": Personal or Business, and a name for the sidebar.
 struct AddAccountSheet: View {
     @ObservedObject var model: ShelfModel
     @State private var kind: AccountKind = .personal
@@ -10,46 +10,25 @@ struct AddAccountSheet: View {
     init(model: ShelfModel) { self.model = model }
 
     var body: some View {
-        SheetFrame(title: "Add Account", action: "Add", canAct: canAdd, cancel: close, act: add) {
-            FieldLabel("WhatsApp")
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Theme.color(for: kind))
-                    .frame(width: 32, height: 32)
-                    .overlay(Text("W").font(.system(size: 13, weight: .bold)).foregroundStyle(.white))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("WhatsApp").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primaryText)
-                    Text("Personal or Business, each with its own login")
-                        .font(.system(size: 11)).foregroundStyle(Theme.secondaryText)
+        SheetFrame(title: "Add a WhatsApp Account", action: "Add Account", canAct: canAdd, cancel: close, act: add) {
+            FormRow("Type:") {
+                Picker("Type", selection: $kind) {
+                    ForEach(AccountKind.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                Spacer(minLength: 0)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor.opacity(0.18), lineWidth: 3).padding(-2))
-            .accessibilityElement(children: .combine)
-            .padding(.bottom, 18)
-
-            FieldLabel("Account type")
-            Picker("Account type", selection: $kind) {
-                ForEach(AccountKind.allCases, id: \.self) { Text($0.label).tag($0) }
+            FormRow("Name:") {
+                TextField("For example Home or Surf Shop", text: $name)
+                    .textFieldStyle(.roundedBorder)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.bottom, 18)
-
-            FieldLabel("Name on the sidebar")
-            TextField("For example Home or Surf Shop", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
-                .onSubmit(add)
-            Text("You'll sign in next, in this account's own WhatsApp Web page.")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
+            FormRow("") {
+                Text("You'll sign in next, by scanning the code with your phone.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .onAppear {
             if let preset = model.addPreset { kind = preset.kind; name = preset.name }
@@ -82,12 +61,11 @@ struct RenameSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Rename Account", action: "Save", canAct: canSave, cancel: close, act: save) {
-            FieldLabel("Name on the sidebar")
-            TextField(account.name, text: $name)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
-                .onSubmit(save)
+        SheetFrame(title: "Rename Account", action: "Rename", canAct: canSave, cancel: close, act: save) {
+            FormRow("Name:") {
+                TextField(account.name, text: $name)
+                    .textFieldStyle(.roundedBorder)
+            }
         }
         .onAppear { name = account.name }
     }
@@ -105,6 +83,7 @@ struct RenameSheet: View {
     }
 }
 
+/// A Mac sheet: title on top, the form, then Cancel and the main button at the bottom right.
 struct SheetFrame<Content: View>: View {
     let title: String
     let action: String
@@ -114,50 +93,47 @@ struct SheetFrame<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
-                HStack {
-                    Button("Cancel", action: cancel)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.accentColor)
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button(action: act) { Text(action).fontWeight(.semibold) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(canAct ? Color.accentColor : Theme.secondaryText)
-                        .disabled(!canAct)
-                        .keyboardShortcut(.defaultAction)
-                }
-                .font(.system(size: 13, weight: .medium))
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.primaryText)
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 12) { content }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel", action: cancel)
+                    .keyboardShortcut(.cancelAction)
+                Button(action, action: act)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canAct)
             }
-            .padding(.horizontal, 20)
-            .frame(height: 52)
-            .background(Theme.sheetBar)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.headerLine).frame(height: 1) }
-
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 22)
+            .controlSize(.large)
         }
+        .padding(20)
         .frame(width: Theme.sheetWidth)
         .background(Theme.sheet)
+        .tint(Theme.personal)
     }
 }
 
-struct FieldLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+/// One form row: a right-aligned label, then its control.
+struct FormRow<Control: View>: View {
+    let label: String
+    @ViewBuilder let control: Control
+    init(_ label: String, @ViewBuilder control: () -> Control) {
+        self.label = label
+        self.control = control()
+    }
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 11, weight: .semibold))
-            .kerning(0.66)
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.bottom, 8)
+        GridRow {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.primaryText)
+                .gridColumnAlignment(.trailing)
+                .frame(minWidth: 48, alignment: .trailing)
+            control
+        }
     }
 }
 
@@ -177,8 +153,8 @@ struct QuietButton: View {
             .foregroundStyle(on ? Color.white : Theme.primaryText)
             .padding(.horizontal, 10)
             .frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.indigo : Theme.pill))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(on ? Color.clear : Theme.tileBorder))
+            .background(RoundedRectangle(cornerRadius: 7).fill(on ? Theme.personal : Theme.pill))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(on ? Color.clear : Theme.personal))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

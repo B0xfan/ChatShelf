@@ -13,6 +13,7 @@ struct ShelfView: View {
             MainArea(model: model)
         }
         .frame(minWidth: 760, minHeight: 480)
+        .tint(Theme.personal)
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .add:
@@ -60,22 +61,9 @@ struct SidebarView: View {
                         .contextMenu { AccountMenu(model: model, account: account) }
                     }
                 }
-                .padding(.top, 12)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
             }
-            Button { model.sheet = .add } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Theme.primaryText)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.pill))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.tileBorder))
-            }
-            .buttonStyle(.plain)
-            .help("Add a WhatsApp account (⌘N)")
-            .accessibilityLabel("Add account")
-            .padding(.top, 8)
-            .padding(.bottom, 14)
         }
         .background(Theme.sidebar)
     }
@@ -170,9 +158,7 @@ struct MainArea: View {
     var body: some View {
         Group {
             if let account = model.selected {
-                VStack(spacing: 0) {
-                    AccountHeader(account: account, unread: model.unreadCount(account.id))
-                    WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
+                WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
                                 selected: model.page(for: account).webView)
                         .overlay {
                             if model.failedLoads.contains(account.id) {
@@ -183,7 +169,6 @@ struct MainArea: View {
                                     .background(Theme.main)
                             }
                         }
-                }
             } else {
                 ShelfMessage(title: "Add your first WhatsApp account",
                              text: "Each account keeps its own login, so personal and business chats stay apart.",
@@ -195,30 +180,26 @@ struct MainArea: View {
     }
 }
 
-struct AccountHeader: View {
-    let account: Account
-    let unread: Int
+/// The window title: the chosen account's name, with its type and unread count under it.
+struct WindowTitle: View {
+    @ObservedObject var model: ShelfModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(account.name)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.selected?.name ?? "Chat Shelf")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-                .lineLimit(1)
-            Text(account.kind.label)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.secondaryText)
-            Spacer(minLength: 8)
-            if let text = UnreadCount.headerText(unread) {
-                Text(text)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.badge)
+            if let account = model.selected {
+                Text(([account.kind.label] + [UnreadCount.headerText(model.unreadCount(account.id))].compactMap { $0 })
+                        .joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: Theme.headerHeight)
-        .background(Theme.header)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.headerLine).frame(height: 1) }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 8)
+        .accessibilityElement(children: .combine)
     }
 }
 

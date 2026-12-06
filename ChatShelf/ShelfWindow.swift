@@ -5,6 +5,8 @@ import SwiftUI
 final class ShelfWindow: NSWindow {
     static let titleItem = NSToolbarItem.Identifier("ChatShelfTitle")
     static let quietItem = NSToolbarItem.Identifier("ChatShelfQuiet")
+    static let addItem = NSToolbarItem.Identifier("ChatShelfAdd")
+    static let items: [NSToolbarItem.Identifier] = [addItem, titleItem, .flexibleSpace, quietItem]
 
     var allowsOffscreen = false
 
@@ -25,7 +27,6 @@ final class ShelfWindow: NSWindow {
         toolbar.delegate = toolbarDelegate
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
-        toolbar.centeredItemIdentifiers = [titleItem]
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         window.contentView = NSHostingView(rootView: ShelfView(model: model))
@@ -39,11 +40,19 @@ final class ShelfWindow: NSWindow {
         switch id {
         case titleItem:
             let item = NSToolbarItem(itemIdentifier: id)
-            let label = NSTextField(labelWithString: "Chat Shelf")
-            label.font = .systemFont(ofSize: 13, weight: .semibold)
-            label.textColor = .labelColor
-            item.view = label
-            item.label = "Chat Shelf"
+            let host = NSHostingView(rootView: WindowTitle(model: model))
+            host.frame.size = NSSize(width: 320, height: 32)
+            item.view = host
+            item.label = "Account"
+            if #available(macOS 15.0, *) { item.isBordered = false }
+            return item
+        case addItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Add account")
+            item.label = "Add Account"
+            item.toolTip = "Add a WhatsApp account (⌘N)"
+            item.isBordered = true
+            item.action = Selector(("addAccount")) // the app delegate's Add Account…, through the responder chain
             return item
         case quietItem:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -68,7 +77,7 @@ final class PlainToolbarDelegate: NSObject, NSToolbarDelegate {
     init(model: ShelfModel) { self.model = model }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, ShelfWindow.titleItem, .flexibleSpace, ShelfWindow.quietItem]
+        ShelfWindow.items
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

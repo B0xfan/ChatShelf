@@ -86,10 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // MARK: Toolbar: title in the middle, Quiet on the right, as in the mockup
+    // MARK: Toolbar: + and the account title on the left, Quiet on the right, as in the approved mockup
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, ShelfWindow.titleItem, .flexibleSpace, ShelfWindow.quietItem]
+        ShelfWindow.items
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

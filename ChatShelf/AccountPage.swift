@@ -100,6 +100,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     /// Anything the page can't show (a document, a zip) is saved instead, but only while WhatsApp's own page is open.
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if response.canShowMIMEType { return .allow }
+        // A frame inside the page (a link preview, an embed) may come from any site: never save its files.
+        guard response.isForMainFrame else { return .cancel }
         let onWhatsApp = webView.url.map { WebAddress.staysInApp($0) || (mode == .test && $0.host == FakePage.baseURL.host) } ?? false
         return onWhatsApp ? .download : .cancel
     }
