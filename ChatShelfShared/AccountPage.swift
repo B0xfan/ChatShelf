@@ -50,8 +50,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // WhatsApp Web is made for a computer: lay it out at computer width and shrink it to the phone's width.
         configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         configuration.allowsInlineMediaPlayback = true
-        // WhatsApp's own viewport tag asks for phone width, which cuts its computer layout off on the right.
-        // Ask for computer width instead, so iPhone shrinks the whole page to fit (pinch to zoom in).
+        // WhatsApp's sign-in page is cut off on the right at phone width, so it gets computer width (shrunk to fit).
+        // Once signed in, the page goes back to phone width so the chats read at normal size.
         scripts.addUserScript(WKUserScript(source: Self.computerWidth, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
@@ -101,6 +101,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         guard message.frameInfo.isMainFrame else { return }
         if let report = message.body as? [String: Any], report["type"] as? String == "signin", let signedIn = report["signedIn"] as? Bool {
             model?.setSignedIn(signedIn, for: accountID)
+            #if os(iOS)
+            webView.evaluateJavaScript("window.chatShelfFit && chatShelfFit('\(signedIn ? Self.phoneWidth : "width=1024")')")
+            #endif
         } else if let notice = WebNotification(body: message.body) {
             model?.pageNotified(notice, from: accountID)
         }
@@ -184,14 +187,17 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     #if os(iOS)
+    static let phoneWidth = "width=device-width, initial-scale=1"
     private static let computerWidth = """
     (() => {
+      let want = 'width=1024';
       const fit = () => {
         const tags = [...document.querySelectorAll('meta[name=viewport]')];
         if (!tags.length) { const tag = document.createElement('meta'); tag.name = 'viewport'; document.head.appendChild(tag); tags.push(tag); }
         // WebKit follows the last tag, so set them all.
-        tags.forEach(tag => { if (tag.content !== 'width=1024') tag.content = 'width=1024'; });
+        tags.forEach(tag => { if (tag.content !== want) tag.content = want; });
       };
+      window.chatShelfFit = (content) => { want = content; fit(); };
       fit();
       new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
     })();

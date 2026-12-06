@@ -39,6 +39,15 @@ enum PhoneSelfTest {
         _ = try? await page?.webView.evaluateJavaScript(script)
     }
 
+    /// Waits up to 5 seconds for the page's viewport tag to read `content`.
+    private static func viewport(_ page: AccountPage?, becomes content: String) async -> Bool {
+        for _ in 0..<50 {
+            if (try? await page?.webView.evaluateJavaScript("document.querySelector('meta[name=viewport]')?.content")) as? String == content { return true }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
+    }
+
     /// Adds an account and waits for its pretend page, then sets its unread count.
     private static func add(_ name: String, _ kind: AccountKind, _ color: AccountColor, _ model: PhoneModel, unread: Int = 0) async -> Account {
         let account = try! model.addAccount(name: name, kind: kind, color: color)
@@ -81,6 +90,7 @@ enum PhoneSelfTest {
         let posted = model.notifier.posted.count
         await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
         check("sign-out shows the sign-in help", await eventually { model.signedOut.contains(shop.id) })
+        check("the sign-in page gets computer width", await viewport(model.pages[shop.id], becomes: "width=1024"))
         check("sign-out sends one notice", model.notifier.posted.count == posted + 1 && model.notifier.posted.last?.kind == .notice)
         model.leaving(background: true)
         check("leaving while signing in keeps the page running a short while", model.keepRunningTask != .invalid)
@@ -89,6 +99,7 @@ enum PhoneSelfTest {
         model.chatsHidden = false
         await js(model.pages[shop.id], "window.chatShelfTest.signIn()")
         check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
+        check("signed in, the chats get phone width", await viewport(model.pages[shop.id], becomes: AccountPage.phoneWidth))
 
         // Hide chats when leaving
         model.leaving(background: false)
