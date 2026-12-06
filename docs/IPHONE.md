@@ -16,3 +16,10 @@
 - Alerts only while the app is open (iPhone pauses apps). Agents, menu bar icon, open at login,
   global shortcut and Agent Activity are Mac only.
 - Installed straight onto his iPhone from his developer account (not App Store for now).
+
+## Status 2026-12-06 13:05 CST
+- Cloud build on GitHub (`scripts/cloud-build.sh`, manual start): Mac 47 tests pass, iPhone self-test 27/27, 12 screen pictures.
+- Both reviews run; findings fixed (pause cover, live text size, Rename guard, trimmed list saved, simulator guard).
+- Installed on John's iPhone 16 Pro Max (Release build, version 0.1 build 1).
+- Not checked yet: WhatsApp's real sign-in page on the phone (button label, fit) and how long alerts keep coming after leaving the app. Both need John's own use.
+- Xcode Cloud: the App Store Connect key sees no Chat Shelf app or Xcode Cloud product (only Audrey Mail, Dateline, Daymark).
