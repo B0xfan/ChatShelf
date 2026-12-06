@@ -72,12 +72,18 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         configuration.allowsInlineMediaPlayback = true
         // GIFs are short silent videos that play by themselves; iPhone's default waits for a tap, which left them blank.
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        // The page starts at the account's text size, not normal size first.
+        scripts.addUserScript(WKUserScript(source: "window.csPhone = '\(Self.phoneViewport(Self.phoneScale(account.zoom)))'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         scripts.addUserScript(WKUserScript(source: Self.phoneScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = WebAddress.userAgent
         webView.allowsBackForwardNavigationGestures = false
+        #if os(iOS)
+        webView.pageZoom = 1   // the text size is in the page's scale; the sign-in page sets pageZoom when it shows
+        #else
         webView.pageZoom = account.zoom
+        #endif
         super.init()
         scripts.add(WeakScriptHandler(self), name: Bridge.handlerName)
         webView.navigationDelegate = self
@@ -264,7 +270,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private static let phoneScript = #"""
     (() => {
       // Phone width while loading, so WhatsApp's loading screen reads at normal size; the sign-in page switches to computer width.
-      let phone = '\#(phoneViewport(1))', want = phone, on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
+      let phone = window.csPhone || '\#(phoneViewport(1))', want = phone, on = false, onAt = 0, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
       const html = document.documentElement;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
       const fit = () => {
@@ -276,8 +282,13 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const style = document.createElement('style');
       style.textContent = `
         html.cs-one, html.cs-one body, html.cs-one [data-cs-up] { min-width: 0 !important; }
-        html.cs-one [data-cs-row] { display: block !important; width: 100% !important; min-width: 0 !important; }
+        html.cs-one [data-cs-row] { display: block !important; width: 100% !important; min-width: 0 !important; position: relative !important; }
         html.cs-one [data-cs-hide] { display: none !important; }
+        /* The side not shown keeps its size, so WhatsApp can scroll a chat to its newest message while it opens. */
+        html.cs-one [data-cs-off] { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important;
+          min-width: 0 !important; transform: none !important; visibility: hidden !important; pointer-events: none !important; }
+        /* Blank while the columns are searched for at computer width, instead of a tiny page for a moment. */
+        html.cs-search body { opacity: 0 !important; }
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
@@ -327,6 +338,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // Phone width only once the columns are found; until then the page stays at computer width and is searched again.
         const found = find();
         const width = found ? phone : 'width=1024';
+        // Only briefly: if the search fails the page shows at computer width rather than staying blank.
+        html.classList.toggle('cs-search', on && !found && Date.now() - onAt < 3000);
         if (want !== width) { want = width; fit(); }
         if (!found) return;
         if (view === 'chat' && !main) { setView('list'); return; }
@@ -337,7 +350,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         const keep = panel || chat || list;
         // Marks are only written when missing: WhatsApp's page changes many times a second.
         for (const c of row.children) {
-          const [add, drop] = c === keep ? ['data-cs-pane', 'data-cs-hide'] : ['data-cs-hide', 'data-cs-pane'];
+          const [add, drop] = c === keep ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
           if (!c.hasAttribute(add)) c.setAttribute(add, '');
           if (c.hasAttribute(drop)) c.removeAttribute(drop);
         }
@@ -415,6 +428,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         if (signedIn && !on) {
           find();   // usually fails at phone width; mark() then goes back to computer width and searches again
           on = true;
+          onAt = Date.now();
+          setTimeout(mark, 3100);
           lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
           html.classList.add('cs-one');
           if (!style.isConnected) document.head.appendChild(style);
@@ -422,7 +437,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           setView('list');
         } else if (!signedIn && on) {
           on = false;
-          html.classList.remove('cs-one', 'cs-chat', 'cs-panel');
+          html.classList.remove('cs-one', 'cs-chat', 'cs-panel', 'cs-search');
           if (view !== 'list') { view = 'list'; send({ type: 'view', chat: false }); }
         }
         want = signedIn && row ? phone : 'width=1024';
@@ -437,6 +452,21 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         button.click();
         return true;
       };
+      // iPhone can spend the first tap on a chat as a mouse hover (WhatsApp changes the row on hover), so a chat took two taps.
+      // A short tap on the chat list is passed on as a click straight away instead.
+      let touch = null;
+      document.addEventListener('touchstart', (e) => {
+        const p = e.touches[0];
+        touch = on && e.touches.length === 1 && e.target.closest && e.target.closest('#pane-side') ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
+      }, { capture: true, passive: true });
+      document.addEventListener('touchend', (e) => {
+        const t = touch, p = e.changedTouches[0];
+        touch = null;
+        if (!t || Date.now() - t.t > 500 || Math.hypot(p.clientX - t.x, p.clientY - t.y) > 10) return;   // a scroll or a long press
+        e.preventDefault();
+        const at = { bubbles: true, cancelable: true, view: window, clientX: p.clientX, clientY: p.clientY, button: 0 };
+        for (const type of ['mousedown', 'mouseup', 'click']) e.target.dispatchEvent(new MouseEvent(type, at));
+      }, { capture: true });
       // Tapping the chat that is already open (if Escape didn't close it) shows it again.
       document.addEventListener('click', (e) => {
         if (on && view === 'list' && e.target.closest && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]')) {
