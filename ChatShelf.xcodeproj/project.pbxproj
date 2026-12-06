@@ -304,7 +304,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf;
+				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf.debug;
 				PRODUCT_MODULE_NAME = ChatShelf;
 				PRODUCT_NAME = ChatShelf;
 				SWIFT_EMIT_LOC_STRINGS = YES;
