@@ -24,7 +24,7 @@ grep SELFTEST "$OUT/selftest.txt" || tail -40 "$OUT/selftest.txt"
 grep -q "SELFTEST DONE: 0 failed" "$OUT/selftest.txt" || rc=1
 for mode in light dark; do
   xcrun simctl ui "$UDID" appearance $mode
-  for s in main add signin settings hidden empty; do
+  for s in main chat add signin settings hidden empty; do
     xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
     xcrun simctl launch "$UDID" $BID --shots $s >/dev/null || rc=1
     sleep 8

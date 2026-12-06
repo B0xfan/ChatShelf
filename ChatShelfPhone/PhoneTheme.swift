@@ -7,7 +7,6 @@ enum PhoneTheme {
     static let badge = Color(hex: 0xE31B23)
     /// A muted account's count: still there, but not calling for attention.
     static let badgeMuted = Color(hex: 0x8E8E93)
-    static let chip = Color(.systemGray6)
     static let line = Color(.systemGray5)
     static let card = dynamic(light: 0xE8F6EE, dark: 0x1F3A2C)
     static let cardTitle = dynamic(light: 0x145C3D, dark: 0x7FD4A8)

@@ -12,6 +12,8 @@ final class PhoneModel: ObservableObject, PageOwner {
     @Published private(set) var failedLoads: Set<UUID> = []
     /// Accounts whose page shows WhatsApp's sign-in screen. Cleared once the chat list shows.
     @Published private(set) var signedOut: Set<UUID> = []
+    /// Accounts whose page shows an open chat (full screen, no account bar) rather than the chat list.
+    @Published private(set) var openChats: Set<UUID> = []
     @Published var chatsHidden = false
     @Published var sheet: Sheet?
     @Published var renaming: Account?
@@ -102,6 +104,9 @@ final class PhoneModel: ObservableObject, PageOwner {
 
     func reload(_ id: UUID) { pages[id]?.reload() }
 
+    /// Presses WhatsApp's own New chat button, which sits in its hidden top bar.
+    func newChat(_ id: UUID) { pages[id]?.webView.evaluateJavaScript("window.chatShelfNewChat && chatShelfNewChat()") }
+
     /// Takes the account off the shelf and deletes its saved login. Other accounts are untouched.
     func remove(_ id: UUID) async {
         guard let account = state.book.remove(id) else { return }
@@ -109,6 +114,7 @@ final class PhoneModel: ObservableObject, PageOwner {
         unread[id] = nil
         failedLoads.remove(id)
         signedOut.remove(id)
+        openChats.remove(id)
         state.pendingStoreRemovals.append(account.dataStoreID)
         save()
         await removeStore(account.dataStoreID)
@@ -145,6 +151,11 @@ final class PhoneModel: ObservableObject, PageOwner {
             return
         }
         notifier.post(notice, for: account, sound: NotificationGate.shouldPlaySound(state))
+    }
+
+    func setChatOpen(_ open: Bool, for id: UUID) {
+        guard state.book.account(id) != nil, openChats.contains(id) != open else { return }
+        if open { openChats.insert(id) } else { openChats.remove(id) }
     }
 
     /// Accounts seen signed in since launch.

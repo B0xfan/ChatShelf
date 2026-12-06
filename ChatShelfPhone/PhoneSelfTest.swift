@@ -3,7 +3,7 @@ import WebKit
 
 /// Test runs on the simulator, against the local pretend WhatsApp page only. Never loads WhatsApp or a real login.
 ///   --selftest          runs the checks, prints each one and quits (exit code 1 on any failure)
-///   --shots <screen>    sets up one screen for a screenshot: main, dark, add, signin, settings, hidden, empty
+///   --shots <screen>    sets up one screen for a screenshot: main, chat, dark, add, signin, settings, hidden, empty
 @MainActor
 enum PhoneSelfTest {
     static func runIfAsked(_ model: PhoneModel) async {
@@ -101,6 +101,20 @@ enum PhoneSelfTest {
         check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
         check("signed in, the chats get phone width", await viewport(model.pages[shop.id], becomes: AccountPage.phoneWidth))
 
+        // One column, like the WhatsApp app
+        let shopPage = model.pages[shop.id]
+        func page(_ script: String) async -> Bool { (try? await shopPage?.webView.evaluateJavaScript(script)) as? Bool == true }
+        check("signed in, the page shows only the chat list",
+              await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
+        await js(shopPage, "document.querySelector('#pane-side [role=listitem]').click()")
+        check("tapping a chat opens it full screen", await eventually { model.openChats.contains(shop.id) })
+        check("the open chat replaces the list",
+              await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-hide') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
+        await js(shopPage, "document.getElementById('cs-back').click()")
+        check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
+        check("the list shows again", await page("document.getElementById('pane-side').hasAttribute('data-cs-pane')"))
+        check("New chat without WhatsApp's button does nothing", (try? await shopPage?.webView.evaluateJavaScript("chatShelfNewChat()")) as? Bool == false)
+
         // Hide chats when leaving
         model.leaving(background: false)
         check("chats are covered as soon as the app pauses", model.chatsHidden)
@@ -169,6 +183,9 @@ enum PhoneSelfTest {
             model.sheet = .settings
         case "hidden":
             model.chatsHidden = true
+        case "chat":
+            await js(model.pages[personal.id], "document.querySelector('#pane-side [role=listitem]').click()")
+            _ = await eventually { model.openChats.contains(personal.id) }
         default:
             break
         }

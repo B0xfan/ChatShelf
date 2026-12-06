@@ -13,6 +13,12 @@ protocol PageOwner: AnyObject {
     func setSignedIn(_ signedIn: Bool, for id: UUID)
     func pageNotified(_ notice: WebNotification, from id: UUID)
     func pageLoaded(_ id: UUID, failed: Bool)
+    /// iPhone only: the page switched between the chat list and an open chat.
+    func setChatOpen(_ open: Bool, for id: UUID)
+}
+
+extension PageOwner {
+    func setChatOpen(_ open: Bool, for id: UUID) {}
 }
 
 /// One account's WhatsApp Web page, in its own WebKit data store.
@@ -50,9 +56,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // WhatsApp Web is made for a computer: lay it out at computer width and shrink it to the phone's width.
         configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         configuration.allowsInlineMediaPlayback = true
-        // WhatsApp's sign-in page is cut off on the right at phone width, so it gets computer width (shrunk to fit).
-        // Once signed in, the page goes back to phone width so the chats read at normal size.
-        scripts.addUserScript(WKUserScript(source: Self.computerWidth, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        scripts.addUserScript(WKUserScript(source: Self.phoneScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = WebAddress.userAgent
@@ -102,8 +106,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         if let report = message.body as? [String: Any], report["type"] as? String == "signin", let signedIn = report["signedIn"] as? Bool {
             model?.setSignedIn(signedIn, for: accountID)
             #if os(iOS)
-            webView.evaluateJavaScript("window.chatShelfFit && chatShelfFit('\(signedIn ? Self.phoneWidth : "width=1024")')")
+            webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(\(signedIn))")
             #endif
+        } else if let report = message.body as? [String: Any], report["type"] as? String == "view", let open = report["chat"] as? Bool {
+            model?.setChatOpen(open, for: accountID)
         } else if let notice = WebNotification(body: message.body) {
             model?.pageNotified(notice, from: accountID)
         }
@@ -188,20 +194,153 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     #if os(iOS)
     static let phoneWidth = "width=device-width, initial-scale=1"
-    private static let computerWidth = """
+    /// WhatsApp's sign-in page is cut off at phone width, so it gets computer width (shrunk to fit). Once signed in,
+    /// the page goes back to phone width and is rearranged like the WhatsApp app: the chat list fills the screen,
+    /// an open chat fills it with a back button. WhatsApp only makes this page for computers, so the two columns are
+    /// found by where they sit, not by WhatsApp's changing class names.
+    private static let phoneScript = #"""
     (() => {
-      let want = 'width=1024';
+      let want = 'width=1024', on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
+      const html = document.documentElement;
+      const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
       const fit = () => {
         const tags = [...document.querySelectorAll('meta[name=viewport]')];
         if (!tags.length) { const tag = document.createElement('meta'); tag.name = 'viewport'; document.head.appendChild(tag); tags.push(tag); }
         // WebKit follows the last tag, so set them all.
         tags.forEach(tag => { if (tag.content !== want) tag.content = want; });
       };
-      window.chatShelfFit = (content) => { want = content; fit(); };
-      fit();
+      const style = document.createElement('style');
+      style.textContent = `
+        html.cs-one, html.cs-one body, html.cs-one [data-cs-up] { min-width: 0 !important; }
+        html.cs-one [data-cs-row] { display: block !important; }
+        html.cs-one [data-cs-hide] { display: none !important; }
+        html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
+          flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
+        html.cs-one:not(.cs-chat) #pane-side { padding-bottom: 96px !important; box-sizing: border-box; }
+        html.cs-one.cs-chat #main header { padding-left: 64px !important; }
+        #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
+          border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
+          align-items: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
+        html.cs-one.cs-chat #cs-back { display: flex; }
+      `;
+      const back = document.createElement('button');
+      back.id = 'cs-back';
+      back.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span></span>';
+      back.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeChat(); });
+
+      // The row holding the chat list and the chat (or WhatsApp's welcome panel) side by side: the lowest box that
+      // holds both the list and whatever is on the right half of the screen.
+      const find = () => {
+        const side = document.getElementById('pane-side');
+        if (!side) return null;
+        if (row && row.isConnected && row.contains(side)) return row;
+        const wide = innerWidth >= 700;
+        const other = document.getElementById('main') || document.elementFromPoint(wide ? innerWidth * 0.8 : innerWidth - 4, innerHeight / 2);
+        if (!other || other.contains(side) || side.contains(other)) return null;
+        let found = side.parentElement;
+        while (found && !found.contains(other)) found = found.parentElement;
+        if (!found || found === document.body || found === html) return null;
+        row = found;
+        row.setAttribute('data-cs-row', '');
+        for (let n = row; n && n !== html; n = n.parentElement) {
+          if (n !== row) n.setAttribute('data-cs-up', '');
+          // WhatsApp's narrow strip of icons down the left side (Chats, Status, Settings) has no place on the phone.
+          for (const s of n.parentElement ? n.parentElement.children : []) {
+            const r = s.getBoundingClientRect();
+            if (s !== n && r.width > 0 && r.width < 120 && r.height > innerHeight * 0.6) s.setAttribute('data-cs-hide', '');
+          }
+        }
+        return row;
+      };
+      const paneOf = (el) => { while (el && el.parentElement !== row) el = el.parentElement; return el; };
+
+      const mark = () => {
+        const side = document.getElementById('pane-side'), main = document.getElementById('main');
+        if (!find()) return;
+        if (view === 'chat' && !main) { setView('list'); return; }
+        const list = paneOf(side), keep = view === 'chat' ? paneOf(main) : list;
+        for (const c of row.children) {
+          if (c === keep) { c.setAttribute('data-cs-pane', ''); c.removeAttribute('data-cs-hide'); }
+          else { c.setAttribute('data-cs-hide', ''); c.removeAttribute('data-cs-pane'); }
+        }
+        // WhatsApp's own top bar over the list; Chat Shelf's buttons take its place. Drawers keep theirs.
+        for (let n = side; n && n !== list && n.parentElement; n = n.parentElement) {
+          for (const s of n.parentElement.children) if (s !== n && s.tagName === 'HEADER') s.setAttribute('data-cs-hide', '');
+        }
+        const unread = /^\((\d+)\)/.exec(document.title);
+        // Only written when it changes: writing the button's text is itself a page change, which would call this again.
+        const count = unread ? unread[1] : '';
+        if (back.lastChild.textContent !== count) back.lastChild.textContent = count;
+        back.setAttribute('aria-label', count ? `Back to chats, ${count} unread` : 'Back to chats');
+        const header = main && main.querySelector('header');
+        const r = header && header.getBoundingClientRect();
+        back.style.top = Math.max(6, r ? r.top + (r.height - 40) / 2 : 8) + 'px';
+      };
+      const setView = (next) => {
+        const changed = next !== view;
+        view = next;
+        html.classList.toggle('cs-chat', view === 'chat');
+        mark();
+        if (changed) send({ type: 'view', chat: view === 'chat' });
+      };
+      const chatKey = (main) => {
+        const name = main && main.querySelector('header span[title], header span[dir="auto"]');
+        return name ? (name.getAttribute('title') || name.textContent || '').trim() : '';
+      };
+      // Escape is WhatsApp's own way to close a chat, so it stops counting new messages there as read.
+      const closeChat = () => {
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+        setView('list');
+      };
+      const tick = () => {
+        queued = false;
+        if (!on) return;
+        const main = document.getElementById('main'), key = chatKey(main);
+        // A chat was opened: from the list, a search or a new chat.
+        if (main && key && (main !== lastMain || key !== lastKey)) setView('chat'); else mark();
+        lastMain = main; lastKey = key;
+      };
+
+      window.chatShelfPhone = (signedIn) => {
+        if (signedIn && !on) {
+          find();   // while the page still has computer width, so both columns are on screen
+          on = true;
+          lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
+          html.classList.add('cs-one');
+          if (!style.isConnected) document.head.appendChild(style);
+          if (!back.isConnected) document.body.appendChild(back);
+          setView('list');
+        } else if (!signedIn && on) {
+          on = false;
+          html.classList.remove('cs-one', 'cs-chat');
+          if (view !== 'list') { view = 'list'; send({ type: 'view', chat: false }); }
+        }
+        want = signedIn ? 'width=device-width, initial-scale=1' : 'width=1024';
+        fit();
+      };
+      // Chat Shelf's New chat button: WhatsApp's own, which sits in the hidden top bar.
+      window.chatShelfNewChat = () => {
+        const icon = document.querySelector('[data-icon^="new-chat"], [aria-label="New chat"], [title="New chat"], [aria-label="Nuevo chat"], [title="Nuevo chat"]');
+        const button = icon && (icon.closest('button, [role=button]') || icon);
+        if (!button) return false;
+        setView('list');
+        button.click();
+        return true;
+      };
+      // Tapping the chat that is already open (if Escape didn't close it) shows it again.
+      document.addEventListener('click', (e) => {
+        if (on && view === 'list' && e.target.closest && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]')) {
+          setTimeout(() => { if (document.getElementById('main')) setView('chat'); }, 400);
+        }
+      }, true);
+      new MutationObserver(() => { if (on && !queued) { queued = true; setTimeout(tick, 60); } })
+        .observe(document.body, { childList: true, subtree: true, characterData: true });
       new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+      send({ type: 'view', chat: false });
+      fit();
     })();
-    """
+    """#
     #endif
 
     /// Opens a link in the person's browser (or Mail, Phone).

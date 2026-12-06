@@ -42,26 +42,42 @@ struct PhoneRoot: View {
     }
 }
 
+/// Laid out like the WhatsApp app: Chat Shelf's buttons and the account's name on top, WhatsApp's chat list below,
+/// accounts in a bar at the bottom. An open chat fills the screen, with WhatsApp's page showing a back button.
 struct ShelfScreen: View {
     @ObservedObject var model: PhoneModel
     let account: Account
 
     var body: some View {
+        let chatOpen = model.openChats.contains(account.id) && !model.chatsHidden
+        let signingIn = model.signedOut.contains(account.id)
         VStack(spacing: 0) {
-            ZStack {
-                Text(account.name).font(.headline).lineLimit(1).padding(.horizontal, 110)
-                HStack {
-                    QuietPill(model: model)
-                    Spacer()
+            if !chatOpen {
+                HStack(spacing: 10) {
                     PageMenu(model: model, account: account)
+                    Spacer()
+                    QuietButton(model: model)
+                    Button { model.newChat(account.id) } label: {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(PhoneTheme.tint, in: Circle())
+                    }
+                    .disabled(signingIn || model.chatsHidden)
+                    .accessibilityLabel("New chat")
                 }
+                .padding(.horizontal, 16)
+                Text(account.name)
+                    .font(.largeTitle.bold())
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+                    .accessibilityAddTraits(.isHeader)
+                if signingIn && !model.chatsHidden { SignInHelp() }
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-
-            AccountRow(model: model)
-            if model.signedOut.contains(account.id) && !model.chatsHidden { SignInHelp() }
-            Rectangle().fill(PhoneTheme.line).frame(height: 1)
 
             PageHost(webViews: model.accounts.map { model.page(for: $0).webView }, selected: model.page(for: account).webView)
                 .overlay {
@@ -73,25 +89,41 @@ struct ShelfScreen: View {
                                     button: "Try Again") { model.pages[account.id]?.load() }
                     }
                 }
-                .ignoresSafeArea(.container, edges: .bottom)
+                // The chat list runs under the floating account bar; an open chat's message box stays above the home bar.
+                .ignoresSafeArea(.container, edges: chatOpen ? [] : .bottom)
+        }
+        .overlay(alignment: .bottom) {
+            if !chatOpen { AccountBar(model: model) }
         }
     }
 }
 
+/// A round 44-point button with a light border, as in the approved mockups.
+private struct RoundChrome: ViewModifier {
+    var filled = false
+    var ink = PhoneTheme.tint
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundStyle(filled ? Color.white : ink)
+            .frame(width: 44, height: 44)
+            .background(filled ? PhoneTheme.tint : Color(.systemBackground), in: Circle())
+            .overlay(Circle().stroke(PhoneTheme.line, lineWidth: filled ? 0 : 1))
+            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+    }
+}
+
 /// Quiet: no alerts or sounds from any account. Unread counts still show.
-struct QuietPill: View {
+struct QuietButton: View {
     @ObservedObject var model: PhoneModel
 
     var body: some View {
         let on = model.state.quiet
         Button { model.setQuiet(!on) } label: {
-            Label("Quiet", systemImage: on ? "moon.fill" : "moon")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .foregroundStyle(on ? Color.white : PhoneTheme.tint)
-                .background(on ? PhoneTheme.tint : PhoneTheme.chip, in: Capsule())
+            Image(systemName: on ? "moon.fill" : "moon").modifier(RoundChrome(filled: on))
         }
+        .accessibilityLabel("Quiet")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityHint(on ? "Alerts are off for every account" : "Turns off alerts for every account")
     }
@@ -122,77 +154,82 @@ struct PageMenu: View {
             }
             Button("Settings", systemImage: "gearshape") { model.sheet = .settings }
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 24))
-                .frame(width: 44, height: 44)
+            Image(systemName: "ellipsis").modifier(RoundChrome(ink: .primary))
         }
-        .accessibilityLabel("Page menu")
+        .accessibilityLabel("Chat Shelf menu")
     }
 }
 
-/// Accounts as a row of chips, the iPhone's version of the Mac's sidebar. Press and hold one for its menu.
-struct AccountRow: View {
+/// Accounts in a floating bar at the bottom, where the WhatsApp app has its tabs. Press and hold one for its menu.
+// shortcut: every account gets an equal slot, which gets tight past about six accounts; scroll the bar if people add more.
+struct AccountBar: View {
     @ObservedObject var model: PhoneModel
 
     var body: some View {
-        ScrollViewReader { scroller in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(model.accounts) { account in
-                        AccountChip(model: model, account: account).id(account.id)
-                    }
-                    Button { model.sheet = .add } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .background(PhoneTheme.chip, in: Circle())
-                    }
-                    .accessibilityLabel("Add account")
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 2)
-                .padding(.bottom, 12)
+        HStack(spacing: 4) {
+            ForEach(model.accounts) { account in
+                AccountTab(model: model, account: account)
             }
-            .onChange(of: model.state.book.selectedID) { _, id in withAnimation { scroller.scrollTo(id) } }
+            Button { model.sheet = .add } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(PhoneTheme.tint)
+                        .frame(height: 30)
+                    Text("Add").font(.system(size: 11, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add account")
         }
+        .padding(.horizontal, 5)
+        .frame(height: 66)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(PhoneTheme.line))
+        .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
     }
 }
 
-struct AccountChip: View {
+struct AccountTab: View {
     @ObservedObject var model: PhoneModel
     let account: Account
 
     var body: some View {
         let selected = model.state.book.selectedID == account.id
-        let color = PhoneTheme.color(for: account)
         let count = model.unreadCount(account.id)
         Button { model.select(account.id) } label: {
-            HStack(spacing: 8) {
+            VStack(spacing: 3) {
                 Text(PhoneTheme.initials(account.name))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(selected ? Color.white.opacity(0.22) : color, in: RoundedRectangle(cornerRadius: 8))
-                Text(account.name)
-                    .font(.system(size: 15, weight: selected ? .semibold : .medium))
-                    .lineLimit(1)
-                if let text = UnreadCount.badgeText(count) {
-                    Text(text)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .frame(minWidth: 22, minHeight: 22)
-                        .background(account.muted ? PhoneTheme.badgeMuted : PhoneTheme.badge, in: Capsule())
-                }
-                if account.muted {
-                    Image(systemName: "bell.slash.fill").font(.system(size: 12)).opacity(0.7)
+                    .frame(width: 30, height: 30)
+                    .background(PhoneTheme.color(for: account), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(alignment: .topTrailing) {
+                        if let text = UnreadCount.badgeText(count) {
+                            Text(text)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 22, minHeight: 22)
+                                .background(account.muted ? PhoneTheme.badgeMuted : PhoneTheme.badge, in: Capsule())
+                                .overlay(Capsule().stroke(Color(.systemBackground), lineWidth: 2))
+                                .fixedSize()
+                                .offset(x: 12, y: -7)
+                        }
+                    }
+                HStack(spacing: 2) {
+                    if account.muted { Image(systemName: "bell.slash.fill").font(.system(size: 9)) }
+                    Text(account.name).font(.system(size: 11, weight: selected ? .bold : .medium)).lineLimit(1)
                 }
             }
-            .padding(.leading, 6)
-            .padding(.trailing, count > 0 ? 10 : 14)
-            .frame(height: 40)
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .background(selected ? color : PhoneTheme.chip, in: Capsule())
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(selected ? Color(.systemGray5) : Color.clear, in: Capsule())
             .contentShape(.contextMenuPreview, Capsule())
         }
         .buttonStyle(.plain)
