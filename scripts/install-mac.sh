@@ -4,8 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RUN="${1:?usage: scripts/install-mac.sh <run-id>}"
-read -r CONCLUSION SHA BRANCH <<< "$(gh run view "$RUN" -R B0xfan/ChatShelf --json conclusion,headSha,headBranch -q '"\(.conclusion) \(.headSha) \(.headBranch)"')"
-[[ "$CONCLUSION" == success ]] || { echo "run $RUN is not green"; exit 1; }
+# Only the Mac job's result counts here: its tests and the app it built are what get installed.
+read -r CONCLUSION SHA BRANCH <<< "$(gh run view "$RUN" -R B0xfan/ChatShelf --json jobs,headSha,headBranch -q '"\(.jobs[]|select(.name=="mac")|.conclusion) \(.headSha) \(.headBranch)"')"
+[[ "$CONCLUSION" == success ]] || { echo "run $RUN: the Mac job is not green"; exit 1; }
 echo "installing run $RUN: $BRANCH ${SHA:0:7}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
