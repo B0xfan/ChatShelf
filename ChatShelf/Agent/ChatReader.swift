@@ -63,9 +63,11 @@ enum ChatReader {
       }
       const name = matches[0].name;
       if (openName() === name) { return { name: name }; }
-      const target = matches[0].row.querySelector("[tabindex]") || matches[0].row;
-      for (const type of ["mousedown", "mouseup", "click"]) {
-        target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      // Press on the name itself: WhatsApp's open handler sits below the row's wrapper, and events only bubble up.
+      const target = matches[0].row.querySelector("span[title]") || matches[0].row;
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+        const Kind = type.startsWith("pointer") ? PointerEvent : MouseEvent;
+        target.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true }));
       }
       for (let i = 0; i < 50; i++) {
         if (openName() === name) { return { name: name }; }

@@ -117,7 +117,7 @@ enum PhoneSelfTest {
         check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
-        await js(model.pages[shop.id], "document.querySelector('#pane-side [role=listitem]').click()")
+        await js(model.pages[shop.id], "var n = document.querySelector('#pane-side [role=listitem] span[title]'); n.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); n.click()")
         check("tapping a chat opens it full screen", await eventually { model.openChats.contains(shop.id) })
         check("the open chat replaces the list",
               await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-hide') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
@@ -196,7 +196,7 @@ enum PhoneSelfTest {
         case "hidden":
             model.chatsHidden = true
         case "chat":
-            await js(model.pages[personal.id], "document.querySelector('#pane-side [role=listitem]').click()")
+            await js(model.pages[personal.id], "var n = document.querySelector('#pane-side [role=listitem] span[title]'); n.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); n.click()")
             _ = await eventually { model.openChats.contains(personal.id) }
         default:
             break
