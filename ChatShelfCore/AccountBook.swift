@@ -69,6 +69,11 @@ struct AccountBook: Codable, Equatable {
         accounts[index].color = color
     }
 
+    mutating func setZoom(_ id: UUID, _ zoom: Double) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].zoom = TextSize.clamp(zoom)
+    }
+
     /// Puts the account where `target` is now: above it when moving up, below it when moving down.
     mutating func move(_ id: UUID, to target: UUID) {
         guard let from = accounts.firstIndex(where: { $0.id == id }),

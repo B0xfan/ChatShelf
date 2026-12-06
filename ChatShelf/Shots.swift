@@ -102,6 +102,27 @@ enum Shots {
                 model.page(for: account)
             }
 
+            // Hide Chats: the page blurred, names and counts still showing.
+            model.select(ids[1])
+            model.chatsHidden = true
+            await settle(window)
+            try? await Task.sleep(nanoseconds: 600_000_000) // the blurred picture of the page
+            written += await save("chats-hidden-\(look)", window, model, dir)
+            model.chatsHidden = false
+
+            // Each Settings tab, in its own window.
+            let settings = SettingsWindow.make(model: model)
+            settings.allowsOffscreen = true
+            settings.appearance = NSAppearance(named: name)
+            settings.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            settings.orderFrontRegardless()
+            for (index, tab) in SettingsTab.allCases.enumerated() {
+                (settings.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = index
+                await settle(settings)
+                written += await save("settings-\(tab.rawValue)-\(look)", settings, model, dir)
+            }
+            settings.orderOut(nil)
+
             model.select(ids[0])
             model.setQuiet(true)
             await settle(window)
@@ -179,7 +200,7 @@ enum Shots {
         guard let frameView = window.contentView?.superview else { return nil }
         var pageImage: NSImage?
         var pageRect = NSRect.zero
-        if let account = model.selected, !model.failedLoads.contains(account.id), let webView = model.pages[account.id]?.webView, webView.window === window {
+        if let account = model.selected, !model.failedLoads.contains(account.id), !model.chatsHidden, let webView = model.pages[account.id]?.webView, webView.window === window {
             pageImage = try? await webView.takeSnapshot(configuration: nil)
             pageRect = webView.convert(webView.bounds, to: frameView)
         }

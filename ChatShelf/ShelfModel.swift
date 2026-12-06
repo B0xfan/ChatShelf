@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import ServiceManagement
 import WebKit
 
 enum ShelfSheet: Identifiable, Equatable {
@@ -25,6 +26,10 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var failedLoads: Set<UUID> = []
     /// Accounts whose page shows WhatsApp's "link a device" code. Cleared once the chat list shows again.
     @Published private(set) var signedOut: Set<UUID> = []
+    /// View › Hide Chats: the page is covered by a blur. Stays on when switching accounts; not saved.
+    @Published var chatsHidden = false
+    /// The shortcut from anywhere couldn't be set: another app holds that combination.
+    @Published var shortcutTaken = false
 
     let mode: RunMode
     let file: ShelfFile
@@ -85,6 +90,17 @@ final class ShelfModel: ObservableObject {
 
     // MARK: Accounts
 
+    /// View › Next and Previous Unread Account: +1 goes down the shelf, -1 up, wrapping around.
+    func showNextUnread(_ step: Int) {
+        if let id = UnreadCount.nextUnread(after: state.book.selectedID, step: step, counts: unread, in: state.book) { select(id) }
+    }
+
+    /// The line under the window title: type, unread count, and whether chats are hidden.
+    func subtitle(for account: Account) -> String {
+        ([account.kind.label, UnreadCount.headerText(unreadCount(account.id)), chatsHidden ? "chats hidden" : nil] as [String?])
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
     func select(_ id: UUID) {
         state.book.select(id)
         save()
@@ -117,6 +133,12 @@ final class ShelfModel: ObservableObject {
 
     func setColor(_ id: UUID, _ color: AccountColor?) {
         state.book.setColor(id, color)
+        save()
+    }
+
+    func setZoom(_ id: UUID, _ zoom: Double) {
+        state.book.setZoom(id, zoom)
+        pages[id]?.webView.pageZoom = state.book.account(id)?.zoom ?? 1
         save()
     }
 
@@ -223,6 +245,42 @@ final class ShelfModel: ObservableObject {
     func setSound(_ on: Bool) {
         state.soundOn = on
         save()
+    }
+
+    // MARK: Settings
+
+    func setMenuBarIcon(_ on: Bool) {
+        state.menuBarIcon = on
+        save()
+    }
+
+    func setShortcut(_ shortcut: KeyShortcut?) {
+        state.shortcut = shortcut
+        save()
+    }
+
+    func setAgentAccess(_ on: Bool) {
+        state.agentAccess = on
+        save()
+    }
+
+    /// Test runs keep their own switch, so they never add Chat Shelf to the Mac's login items.
+    private var testOpensAtLogin = false
+
+    /// Read from the Mac each time, so a change in System Settings › Login Items shows here too.
+    var opensAtLogin: Bool {
+        mode == .test ? testOpensAtLogin : SMAppService.mainApp.status == .enabled
+    }
+
+    func setOpensAtLogin(_ on: Bool) {
+        guard mode == .real else { return testOpensAtLogin = on }
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            NSLog("Chat Shelf: couldn't change Open at login: \(error.localizedDescription)")
+        }
+        // The Mac may want the person to allow it first.
+        if on, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
     }
 
     private func openFromNotification(_ id: UUID) {

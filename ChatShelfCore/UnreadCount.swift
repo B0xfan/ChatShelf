@@ -33,4 +33,17 @@ enum UnreadCount {
         guard count > 0 else { return nil }
         return "\(count) unread"
     }
+
+    /// The next account with unread chats after `current`, going down (+1) or up (-1) the shelf and
+    /// wrapping around. Accounts without unread are skipped. nil when no account has unread.
+    static func nextUnread(after current: UUID?, step: Int, counts: [UUID: Int], in book: AccountBook) -> UUID? {
+        let accounts = book.accounts
+        guard !accounts.isEmpty else { return nil }
+        let start = accounts.firstIndex { $0.id == current } ?? (step > 0 ? accounts.count - 1 : 0)
+        for offset in 1...accounts.count {
+            let index = ((start + offset * step) % accounts.count + accounts.count) % accounts.count
+            if (counts[accounts[index].id] ?? 0) > 0 { return accounts[index].id }
+        }
+        return nil
+    }
 }

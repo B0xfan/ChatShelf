@@ -34,6 +34,8 @@ struct Account: Codable, Identifiable, Equatable {
     /// No notifications or sounds for this account; its unread count still shows.
     var muted = false
     var color: AccountColor?
+    /// This account's page zoom (View › Make Text Bigger). 1 is actual size.
+    var zoom: Double = 1
 
     init(id: UUID = UUID(), name: String, kind: AccountKind, dataStoreID: UUID = UUID()) {
         self.id = id
@@ -42,9 +44,9 @@ struct Account: Codable, Identifiable, Equatable {
         self.dataStoreID = dataStoreID
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, kind, dataStoreID, muted, color }
+    private enum CodingKeys: String, CodingKey { case id, name, kind, dataStoreID, muted, color, zoom }
 
-    // Files saved before muted and color existed still load; an unknown color falls back to the default.
+    // Files saved before muted, color and zoom existed still load; an unknown color falls back to the default.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -53,5 +55,15 @@ struct Account: Codable, Identifiable, Equatable {
         dataStoreID = try container.decode(UUID.self, forKey: .dataStoreID)
         muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         color = try? container.decodeIfPresent(AccountColor.self, forKey: .color)
+        zoom = TextSize.clamp((try? container.decodeIfPresent(Double.self, forKey: .zoom)) ?? 1)
     }
+}
+
+/// Text size steps for View › Make Text Bigger and Smaller, the same steps as Safari.
+enum TextSize {
+    static let steps: [Double] = [0.5, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    static func bigger(_ zoom: Double) -> Double { steps.first { $0 > zoom + 0.001 } ?? steps.last! }
+    static func smaller(_ zoom: Double) -> Double { steps.last { $0 < zoom - 0.001 } ?? steps.first! }
+    static func clamp(_ zoom: Double) -> Double { zoom.isFinite ? min(max(zoom, steps.first!), steps.last!) : 1 }
 }

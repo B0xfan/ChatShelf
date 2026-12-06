@@ -56,4 +56,28 @@ final class UnreadCountTests: XCTestCase {
         XCTAssertEqual(UnreadCount.headerText(1), "1 unread")
         XCTAssertEqual(UnreadCount.headerText(3), "3 unread")
     }
+
+    func testNextUnreadSkipsAccountsWithoutUnreadAndWraps() throws {
+        var book = AccountBook()
+        let home = try book.add(name: "Home", kind: .personal)
+        let shop = try book.add(name: "Surf Shop", kind: .business)
+        let family = try book.add(name: "Family", kind: .personal)
+        let counts = [home.id: 3, shop.id: 0, family.id: 12]
+        // The mockup: unread in Home and Family, pressing ⌥⌘↓ goes Home, Family, Home.
+        XCTAssertEqual(UnreadCount.nextUnread(after: home.id, step: 1, counts: counts, in: book), family.id)
+        XCTAssertEqual(UnreadCount.nextUnread(after: family.id, step: 1, counts: counts, in: book), home.id)
+        XCTAssertEqual(UnreadCount.nextUnread(after: home.id, step: -1, counts: counts, in: book), family.id)
+        XCTAssertEqual(UnreadCount.nextUnread(after: shop.id, step: -1, counts: counts, in: book), home.id)
+        XCTAssertEqual(UnreadCount.nextUnread(after: nil, step: 1, counts: counts, in: book), home.id)
+        XCTAssertNil(UnreadCount.nextUnread(after: home.id, step: 1, counts: [:], in: book))
+    }
+
+    func testTextSizeSteps() {
+        XCTAssertEqual(TextSize.bigger(1), 1.15)
+        XCTAssertEqual(TextSize.smaller(1), 0.85)
+        XCTAssertEqual(TextSize.bigger(3), 3)
+        XCTAssertEqual(TextSize.smaller(0.5), 0.5)
+        XCTAssertEqual(TextSize.bigger(1.2), 1.25) // a size between steps goes to the next step
+        XCTAssertEqual(TextSize.clamp(.nan), 1)
+    }
 }

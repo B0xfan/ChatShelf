@@ -82,6 +82,29 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(loaded.book.accounts.first?.name, "Home")
         XCTAssertEqual(loaded.book.accounts.first?.muted, false)
         XCTAssertNil(loaded.book.accounts.first?.color)
+        // Saved before text size and the Settings window: actual size, menu bar icon and shortcut off, agents allowed.
+        XCTAssertEqual(loaded.book.accounts.first?.zoom, 1)
+        XCTAssertFalse(loaded.menuBarIcon)
+        XCTAssertNil(loaded.shortcut)
+        XCTAssertTrue(loaded.agentAccess)
+    }
+
+    func testTextSizeAndSettingsRoundTrip() throws {
+        var state = ShelfState()
+        let home = try state.book.add(name: "Home", kind: .personal)
+        let shop = try state.book.add(name: "Surf Shop", kind: .business)
+        state.book.setZoom(shop.id, 1.25)
+        state.book.setZoom(home.id, 40) // out of range: kept at the largest step
+        state.menuBarIcon = true
+        state.agentAccess = false
+        state.shortcut = KeyShortcut(keyCode: 13, modifiers: KeyShortcut.control | KeyShortcut.option, key: "w")
+        let file = ShelfFile(directory: dir)
+        try file.save(state)
+        let loaded = file.load()
+        XCTAssertEqual(loaded, state)
+        XCTAssertEqual(loaded.book.account(shop.id)?.zoom, 1.25)
+        XCTAssertEqual(loaded.book.account(home.id)?.zoom, 3)
+        XCTAssertEqual(loaded.shortcut?.display, "⌃⌥W")
     }
 
     func testUnknownColorKeepsTheAccount() throws {

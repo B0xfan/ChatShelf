@@ -65,6 +65,9 @@ struct AgentError: Error {
     static func invalid(_ message: String) -> AgentError { AgentError(code: "invalid", message: message, exit: 1) }
     static func unavailable(_ message: String) -> AgentError { AgentError(code: "app_unavailable", message: message, exit: 4) }
 
+    /// Settings › Agents › Agent access is off: every request gets this.
+    static let accessOff = AgentError(code: "access_off", message: "Agent access is turned off in Chat Shelf.", exit: 1)
+
     static let exitCodes: [String: Int32] = ["usage": 2, "not_found": 3, "app_unavailable": 4]
 
     var json: JSONObject { ["ok": false, "error": ["code": code, "message": message]] }
@@ -90,6 +93,7 @@ enum AgentRouter {
     private static func run(_ request: Data, model: ShelfModel) async -> Data {
         let reply: JSONObject
         do {
+            guard model.state.agentAccess else { throw AgentError.accessOff }
             guard let object = try? JSONSerialization.jsonObject(with: request) as? JSONObject,
                   let name = object["command"] as? String else { throw AgentError.usage("bad request") }
             guard let command = AgentCommands.all.first(where: { $0.name == name }) else {

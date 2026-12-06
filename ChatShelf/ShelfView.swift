@@ -1,3 +1,4 @@
+import CoreImage
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -247,7 +248,10 @@ struct MainArea: View {
                 WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
                                 selected: model.page(for: account).webView)
                         .overlay {
-                            if model.failedLoads.contains(account.id) {
+                            if model.chatsHidden {
+                                HiddenChatsCover(model: model, webView: model.page(for: account).webView)
+                                    .id(account.id)
+                            } else if model.failedLoads.contains(account.id) {
                                 ShelfMessage(title: "\(account.name) couldn't load WhatsApp",
                                              text: "Check that the Mac is online, then try again.",
                                              button: "Try Again") { model.pages[account.id]?.load() }
@@ -280,8 +284,7 @@ struct WindowTitle: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.warningText)
             } else if let account = model.selected {
-                Text(([account.kind.label] + [UnreadCount.headerText(model.unreadCount(account.id))].compactMap { $0 })
-                        .joined(separator: " · "))
+                Text(model.subtitle(for: account))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -290,6 +293,50 @@ struct WindowTitle: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 8)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// View › Hide Chats: a blurred picture of the page covers it, so nothing readable shows and nothing
+/// new appears until Show Chats. Opaque underneath, so the live page never shows through.
+struct HiddenChatsCover: View {
+    @ObservedObject var model: ShelfModel
+    let webView: WKWebView
+    @State private var blurred: NSImage?
+
+    var body: some View {
+        ZStack {
+            Theme.main
+            if let blurred {
+                Image(nsImage: blurred).resizable()
+                Theme.main.opacity(0.3)
+            }
+            VStack(spacing: 10) {
+                Text("Chats hidden")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.primaryText)
+                Button("Show Chats") { model.chatsHidden = false }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                Text("or press ⇧⌘B")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .contentShape(Rectangle())
+        .task {
+            // Typing must not reach the hidden page.
+            if let window = webView.window, (window.firstResponder as? NSView)?.isDescendant(of: webView) == true {
+                window.makeFirstResponder(nil)
+            }
+            if let image = try? await webView.takeSnapshot(configuration: nil) { blurred = Self.blur(image) }
+        }
+    }
+
+    static func blur(_ image: NSImage) -> NSImage? {
+        guard let tiff = image.tiffRepresentation, let input = CIImage(data: tiff) else { return nil }
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: 18).cropped(to: input.extent)
+        guard let cgImage = CIContext().createCGImage(output, from: input.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: image.size)
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import WebKit
 
 /// Built-in self-test: `ChatShelf.app/Contents/MacOS/ChatShelf --selftest`.
@@ -160,6 +161,8 @@ enum SelfTest {
         model.setColor(ids[0], nil)
         model.move(ids[3], to: ids[2])
 
+        await checkViewAndSettings(model, ids, &report)
+
         // Sleep and wake
         model.select(ids[0])
         let before = model.pages[ids[0]]?.loads ?? 0
@@ -293,6 +296,60 @@ enum SelfTest {
         model.setQuiet(false)
     }
 
+    /// Next and Previous Unread Account, text size per account, Hide Chats, and the Settings window's switches.
+    static func checkViewAndSettings(_ model: ShelfModel, _ ids: [UUID], _ report: inout Report) async {
+        // Counts now: Home 3, Surf Shop 6, Familia 5, Rentals 0.
+        model.select(ids[3])
+        model.showNextUnread(1)
+        let wrapped = model.state.book.selectedID
+        model.showNextUnread(-1)
+        let up = model.state.book.selectedID
+        model.showNextUnread(1)
+        report.check("Next and Previous Unread Account wrap around and skip accounts without unread",
+                     wrapped == ids[0] && up == ids[2] && model.state.book.selectedID == ids[0]
+                     && UnreadCount.nextUnread(after: ids[0], step: 1, counts: [:], in: model.state.book) == nil)
+
+        // Text size: each account keeps its own, saved, and a new page starts at it.
+        model.setZoom(ids[1], TextSize.bigger(1))
+        model.forgetPage(ids[1])
+        let shopZoom = model.state.book.account(ids[1]).map { model.page(for: $0).webView.pageZoom }
+        let savedZoom = ShelfFile(directory: model.file.directory).load().book.account(ids[1])?.zoom
+        report.check("each account keeps its own text size", shopZoom == 1.15 && savedZoom == 1.15
+                     && model.pages[ids[0]]?.webView.pageZoom == 1 && TextSize.smaller(0.5) == 0.5 && TextSize.bigger(3) == 3,
+                     "\(shopZoom ?? 0) \(savedZoom ?? 0)")
+        model.setZoom(ids[1], 1)
+        _ = await waitUntil { (model.pages[ids[1]]?.loads ?? 0) > 0 }
+
+        // Hide Chats stays on when switching accounts, and the title says so.
+        model.chatsHidden = true
+        model.select(ids[1])
+        report.check("Hide Chats stays on when switching accounts", model.chatsHidden
+                     && model.selected.map(model.subtitle) == "Business · 6 unread · chats hidden", model.selected.map(model.subtitle) ?? "")
+        model.chatsHidden = false
+
+        // Settings stay in the throwaway file; Open at login never reaches the Mac's login items.
+        let loginBefore = SMAppService.mainApp.status
+        model.setOpensAtLogin(true)
+        model.setMenuBarIcon(true)
+        model.setShortcut(KeyShortcut(keyCode: 13, modifiers: KeyShortcut.control | KeyShortcut.option, key: "w"))
+        model.setAgentAccess(false)
+        let saved = ShelfFile(directory: model.file.directory).load()
+        report.check("settings are saved only in the test run's own file, and never add a login item",
+                     model.file.directory != ShelfFile.standard().directory && model.opensAtLogin
+                     && SMAppService.mainApp.status == loginBefore && saved.menuBarIcon && !saved.agentAccess
+                     && saved.shortcut?.display == "⌃⌥W" && saved.shortcut?.carbonModifiers == 0x1800, "\(saved.shortcut?.display ?? "none")")
+        model.setOpensAtLogin(false)
+        model.setMenuBarIcon(false)
+        model.setShortcut(nil)
+        model.setAgentAccess(true)
+
+        let menu = MenuBarIcon.items(model)
+        report.check("the menu bar menu lists accounts with counts, then Quiet and Open Chat Shelf",
+                     menu.map(\.title) == model.accounts.map(\.name) + ["", "Quiet", "Open Chat Shelf"]
+                     && menu.prefix(model.accounts.count).map { $0.badge?.itemCount ?? 0 } == model.accounts.map { model.unreadCount($0.id) },
+                     "\(menu.map(\.title))")
+    }
+
     /// Runs the agent commands against a fake page, over a throwaway socket like the CLI uses.
     static func checkAgent(_ model: ShelfModel, _ report: inout Report) async {
         let path = NSHomeDirectory() + "/agent-selftest.sock"
@@ -342,6 +399,11 @@ enum SelfTest {
         report.check("agent rejects a bad on/off value", (badFlag["error"] as? JSONObject)?["code"] as? String == "usage", "\(badFlag)")
         model.setQuiet(quietBefore)
         model.setSound(soundBefore)
+        model.setAgentAccess(false)
+        let refused = [await ask("status"), await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Hi"])]
+        report.check("with agent access off, every agent request is refused with the plain message",
+                     refused.allSatisfy { ($0["error"] as? JSONObject)?["message"] as? String == "Agent access is turned off in Chat Shelf." }, "\(refused)")
+        model.setAgentAccess(true)
         report.check("there is no command that sends",!AgentCommands.all.contains { $0.name.contains("send") })
     }
 

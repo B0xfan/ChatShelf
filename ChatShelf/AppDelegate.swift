@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main
@@ -19,6 +20,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     private(set) var model: ShelfModel!
     private(set) var window: ShelfWindow!
     private let accountMenu = NSMenu(title: "Account")
+    private var settingsWindow: ShelfWindow?
+    private var menuBarIcon: MenuBarIcon?
+    private let globalShortcut = GlobalShortcut()
+    private var shortcutWatch: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let arguments = ProcessInfo.processInfo.arguments
@@ -55,15 +60,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             other.activate()
             exit(0)
         }
+        let atLogin = LaunchKind.atLogin
         model = ShelfModel(mode: .real, file: .standard(), notifier: Notifier(live: true))
         NSApp.mainMenu = makeMainMenu()
         window = ShelfWindow.make(model: model, toolbarDelegate: self)
         window.delegate = self
         window.setFrameAutosaveName("ChatShelfMain")
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // Opened at login: stay out of the way. Pages, notifications and the Dock count still run; the Dock icon shows the window.
+        if !atLogin {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
         Task { @MainActor in await model.start() }
         let model = model!
+        menuBarIcon = MenuBarIcon(model: model) { [weak self] id in
+            if let id { self?.model.select(id) }
+            self?.showWindow()
+        }
+        GlobalShortcut.pressed = { [weak self] in self?.toggleFromShortcut() }
+        shortcutWatch = model.$state.map(\.shortcut).removeDuplicates().sink { [weak self] shortcut in
+            guard let self else { return }
+            model.shortcutTaken = !self.globalShortcut.set(shortcut)
+        }
         AgentSocket.listen { request in await AgentRouter.handle(request, model: model) }
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -82,8 +100,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     private func showWindow() {
+        NSApp.unhide(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// The shortcut from anywhere: brings Chat Shelf forward, or hides it when it is already in front.
+    private func toggleFromShortcut() {
+        if NSApp.isActive, window?.isVisible == true { NSApp.hide(nil) } else { showWindow() }
     }
 
     // MARK: Toolbar: + and the account title on the left, Quiet on the right, as in the approved mockup
@@ -109,8 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         let app = NSMenu(title: "Chat Shelf")
         app.addItem(withTitle: "About Chat Shelf", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
-        app.addItem(item("Notifications", #selector(toggleNotifications)))
-        app.addItem(item("Notification Sound", #selector(toggleSound)))
+        app.addItem(item("Settings…", #selector(showSettings), key: ","))
+        app.addItem(.separator())
         app.addItem(item("Quiet", #selector(toggleQuiet), key: "d", modifiers: [.command, .shift]))
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Chat Shelf", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
@@ -141,8 +165,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         }
         let appearanceItem = view.addItem(withTitle: "Appearance", action: nil, keyEquivalent: "")
         appearanceItem.submenu = appearance
-        view.addItem(item("Reload Account", #selector(reloadAccount), key: "r"))
+        view.addItem(item("Hide Chats", #selector(toggleHideChats), key: "b", modifiers: [.command, .shift]))
         view.addItem(.separator())
+        view.addItem(item("Make Text Bigger", #selector(textBigger), key: "+"))
+        // ⌘= too, as in Safari, so the key works without Shift.
+        let biggerNoShift = item("Make Text Bigger", #selector(textBigger), key: "=")
+        biggerNoShift.isHidden = true
+        biggerNoShift.allowsKeyEquivalentWhenHidden = true
+        view.addItem(biggerNoShift)
+        view.addItem(item("Make Text Smaller", #selector(textSmaller), key: "-"))
+        view.addItem(item("Actual Size", #selector(textActualSize), key: "0"))
+        view.addItem(.separator())
+        view.addItem(item("Reload Account", #selector(reloadAccount), key: "r"))
         let fullScreen = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.command, .control]
         add(view, to: main)
@@ -154,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(item("Chat Shelf", #selector(showMainWindow), key: "0"))
+        windowMenu.addItem(item("Chat Shelf", #selector(showMainWindow)))
         windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         add(windowMenu, to: main)
@@ -167,6 +201,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         guard menu === accountMenu, let model else { return }
         menu.removeAllItems()
         menu.addItem(item("Add Account…", #selector(addAccount), key: "n"))
+        let down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), up = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))
+        menu.addItem(item("Next Unread Account", #selector(nextUnread), key: down, modifiers: [.command, .option]))
+        menu.addItem(item("Previous Unread Account", #selector(previousUnread), key: up, modifiers: [.command, .option]))
+        menu.addItem(.separator())
         menu.addItem(item("Rename…", #selector(renameAccount)))
         let kind = model.selected?.kind == .business ? "Mark as Personal" : "Mark as Business"
         menu.addItem(item(kind, #selector(flipKind)))
@@ -197,10 +235,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let model else { return false }
         switch item.action {
-        case #selector(toggleNotifications): item.state = model.state.notificationsOn ? .on : .off
-        case #selector(toggleSound):
-            item.state = model.state.soundOn ? .on : .off
-            return model.state.notificationsOn
+        case #selector(toggleHideChats):
+            item.title = model.chatsHidden ? "Show Chats" : "Hide Chats"
+            return model.selected != nil
+        case #selector(textBigger): return (model.selected?.zoom ?? TextSize.steps.last!) < TextSize.steps.last!
+        case #selector(textSmaller): return (model.selected?.zoom ?? TextSize.steps.first!) > TextSize.steps.first!
+        case #selector(textActualSize): return model.selected.map { $0.zoom != 1 } ?? false
+        case #selector(nextUnread), #selector(previousUnread): return model.totalUnread > 0
         case #selector(toggleQuiet): item.state = model.state.quiet ? .on : .off
         case #selector(chooseAppearance(_:)):
             item.state = (item.representedObject as? String) == model.state.appearance.rawValue ? .on : .off
@@ -211,8 +252,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         return true
     }
 
-    @objc private func toggleNotifications() { model.setNotifications(!model.state.notificationsOn) }
-    @objc private func toggleSound() { model.setSound(!model.state.soundOn) }
+    @objc private func toggleHideChats() { model.chatsHidden.toggle() }
+    @objc private func nextUnread() { model.showNextUnread(1) }
+    @objc private func previousUnread() { model.showNextUnread(-1) }
+    @objc private func textBigger() { zoomSelected(TextSize.bigger) }
+    @objc private func textSmaller() { zoomSelected(TextSize.smaller) }
+    @objc private func textActualSize() { zoomSelected { _ in 1 } }
+
+    private func zoomSelected(_ change: (Double) -> Double) {
+        guard let account = model.selected else { return }
+        model.setZoom(account.id, change(account.zoom))
+    }
+
+    @objc private func showSettings() {
+        if settingsWindow == nil { settingsWindow = SettingsWindow.make(model: model) }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
     @objc private func toggleQuiet() { model.setQuiet(!model.state.quiet) }
     @objc private func reloadAccount() { model.reloadSelected() }
     @objc private func showMainWindow() { showWindow() }

@@ -36,6 +36,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = WebAddress.userAgent
         webView.allowsBackForwardNavigationGestures = false
+        webView.pageZoom = account.zoom
         super.init()
         scripts.add(WeakScriptHandler(self), name: Bridge.handlerName)
         webView.navigationDelegate = self
