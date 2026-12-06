@@ -5,6 +5,8 @@
   "Chat Shelf for iPhone" (https://claude.ai/artifact/GpqCFFAzmjZntFEd5QYbRp). This yes covers the
   whole job: build, test, review, and installing it on his iPhone. Do not ask again.
 
+- 2026-12-06 13:54 CST: John APPROVED the 9 WhatsApp-style screens (page "New: like the WhatsApp app" in the same canvas): "Approved, build it". Covers build, test, review, install on his iPhone. Do not ask again.
+
 ## What was approved
 - Accounts as a row of chips at the top (unread in red, + at the end). Press and hold a chip for
   Rename, Mark as Personal/Business, Mute, Color (6), Move Left/Right, Reload, Remove.
