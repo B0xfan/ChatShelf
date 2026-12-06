@@ -46,6 +46,17 @@ enum ChatReader {
       const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
       return header ? (header.getAttribute("title") || header.textContent || "").trim() : null;
     }
+    // A chat just opened shows its header and newest message before the earlier ones: wait until there is
+    // more than one message and the count holds still for 0.8 s (at most 4 s), so a read gets the whole history WhatsApp shows.
+    async function settled() {
+      let last = -1;
+      for (let i = 0, still = 0; i < 40 && (still < 8 || last <= 1); i++) {
+        const now = document.querySelectorAll("#main [data-pre-plain-text]").length;
+        still = now === last ? still + 1 : 0;
+        last = now;
+        await sleep(100);
+      }
+    }
     async function open(chat) {
       const list = rows();
       if (!list) { return notReady; }
@@ -63,9 +74,11 @@ enum ChatReader {
       }
       const name = matches[0].name;
       if (openName() === name) { return { name: name }; }
-      const target = matches[0].row.querySelector("[tabindex]") || matches[0].row;
-      for (const type of ["mousedown", "mouseup", "click"]) {
-        target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      // Press on the name itself: WhatsApp's open handler sits below the row's wrapper, and events only bubble up.
+      const target = matches[0].row.querySelector("span[title]") || matches[0].row;
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+        const Kind = type.startsWith("pointer") ? PointerEvent : MouseEvent;
+        target.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true }));
       }
       for (let i = 0; i < 50; i++) {
         if (openName() === name) { return { name: name }; }
@@ -91,6 +104,8 @@ enum ChatReader {
     const opened = await open(chat);
     if (opened.ok === false) { return opened; }
     if (op === "read") {
+      await settled();
+      if (openName() !== opened.name) { return fail("invalid", "the chat \\"" + opened.name + "\\" was closed while it was being read."); }
       return { chat: opened.name, messages: messages(limit) };
     }
     if (op === "draft") {
