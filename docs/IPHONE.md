@@ -29,3 +29,10 @@
 - Fix (commit 42a8898): while an account is signing in, leaving the app asks iPhone for ~30 s grace time so the page can finish linking; WhatsApp's page is forced to computer width.
 - Cloud run 47690842785 passed (Mac and iPhone self-test 0 failed). Installed on John's iPhone.
 - Not proven yet: whether iPhone keeps WhatsApp's page connected during the grace time. Needs John's real sign-in.
+
+## Status 2026-12-06 13:36 CST
+- Sign-in now works on John's phone (13:28 screenshot shows his chats).
+- John: chats far too small at computer width ("How do you expect me to read the chats"). The approved "computer width, shrunk to fit" is replaced: computer width only on the sign-in page, phone width once signed in (commit after 42a8898). Cloud run 47691933556 passed. Installed.
+- John: must not have to sign in again after updates. Install over the top keeps the login store (checked on the phone after install: store 23922b84 still there).
+- Not checked yet: how WhatsApp's page looks at phone width once signed in. Needs John's screenshot.
+- John's rule: no Chrome or Playwright, ever. Web pages are read with scrapling.
