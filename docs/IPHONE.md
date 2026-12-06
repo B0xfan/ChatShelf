@@ -36,3 +36,8 @@
 - John: must not have to sign in again after updates. Install over the top keeps the login store (checked on the phone after install: store 23922b84 still there).
 - Not checked yet: how WhatsApp's page looks at phone width once signed in. Needs John's screenshot.
 - John's rule: no Chrome or Playwright, ever. Web pages are read with scrapling.
+
+## Status 2026-12-06 13:55 CST
+- John's 13:37 screenshots: once signed in, WhatsApp's page still shows two cut-off columns. He called it a mess and wants mockups of every screen before any more work. Guide: the WhatsApp iPhone app.
+- New page "New: like the WhatsApp app" in the same Workbench canvas, 9 screens: one-column chat list, full-screen open chat with back button, accounts as a bottom bar, ••• left, Quiet and New chat right. The first version stays on its own page.
+- Waiting for John's OK. No code changes until then. Not proven: whether WhatsApp's web page can be rearranged to one column on the phone.
