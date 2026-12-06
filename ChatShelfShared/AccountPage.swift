@@ -324,7 +324,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
            a box holding a photo, GIF or video is never wider than its row (text bubbles and emoji keep WhatsApp's own limits). */
         html.cs-one.cs-chat #main [role=row] > div > div > div > div { padding-left: 14px !important; padding-right: 14px !important; }
-        html.cs-one.cs-chat #main [role=row] :is(:has(img[src^="blob:"], video), img, video) { max-width: 100% !important; }
+        /* John's screenshot of the WhatsApp app: a message, GIFs included, is at most about three quarters (76%) of the screen wide. */
+        html.cs-one.cs-chat #main [role=row] > div > div > div > div > * { max-width: 76vw !important; }
+        html.cs-one.cs-chat #main [role=row] > div > div > div > div > * :is(:has(img[src^="blob:"], video), img, video) { max-width: 100% !important; }
         html.cs-one.cs-chat #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }

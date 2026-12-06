@@ -137,6 +137,7 @@ enum PhoneSelfTest {
         // As on John's phone: the GIF's box grows after the picture was first measured.
         await js(model.pages[shop.id], "document.querySelector('#cs-gif img').parentElement.style.width = '400px'")
         check("a GIF box that grows later still fits", await pageBecomes("document.querySelectorAll('#cs-gif *').length > 2 && [...document.querySelectorAll('#cs-gif *')].every(n => n.getBoundingClientRect().right <= innerWidth + 1)"))
+        check("a message is at most three quarters of the screen wide, like the WhatsApp app", await pageBecomes("document.querySelector('#cs-gif > div > div > div > div > div').getBoundingClientRect().width <= innerWidth * 0.77"))
         check("messages use the phone's narrow side gutters", await pageBecomes("parseFloat(getComputedStyle(document.querySelector('#cs-gif > div > div > div > div')).paddingLeft) <= 16"))
         // A GIF arrives as a silent video; like the WhatsApp app it plays by itself and loops.
         await js(model.pages[shop.id], "document.querySelector('#cs-gif img').insertAdjacentHTML('afterend', '<video muted playsinline></video>')")
