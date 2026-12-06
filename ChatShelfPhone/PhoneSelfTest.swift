@@ -109,8 +109,10 @@ enum PhoneSelfTest {
             return false
         }
         // WhatsApp's two-column row has a minimum width of 748 (measured on John's phone); the test page copies it.
-        check("signed in, the page fits the screen",
-              await pageBecomes("innerWidth <= screen.width && document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth"))
+        // 1 point of slack: at 1.25 times the text size the page width is not a whole number (402 / 1.25 = 321.6).
+        let fits = await pageBecomes("innerWidth <= screen.width && document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth + 1")
+        check("signed in, the page fits the screen", fits)
+        if !fits { print("SELFTEST sizes:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("JSON.stringify([innerWidth, screen.width, document.documentElement.scrollWidth, document.querySelector('[data-cs-row]') && document.querySelector('[data-cs-row]').getBoundingClientRect().width])")) ?? "none") }
         check("signed in, the text is drawn bigger", model.pages[shop.id]?.webView.pageZoom == AccountPage.phoneTextScale)
         check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))
         check("signed in, the page shows only the chat list",
