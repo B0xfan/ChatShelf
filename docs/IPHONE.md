@@ -61,3 +61,9 @@
 - Fixed (commits 4d9832e, bd93442 and the Back fix after them): the page starts at the account's text size and stays blank, not tiny, while WhatsApp's columns are found; a short tap on a chat row is passed on as a click at once (a tap that stops a scrolling list opens nothing); the side not shown keeps its size, invisible, so WhatsApp can scroll a chat to its newest message while it opens; Back right after a tap no longer reopens the chat. Both reviews run, findings fixed.
 - Cloud run 47704276826 passed (Mac green, iPhone self-test 0 failed, incl. "tapping a chat once opens it full screen" with a finger tap). Installed on John's iPhone; login store 23922b84 kept.
 - Still to confirm on the phone: one tap opens a chat, it opens at the newest or first unread message, GIFs play, the font looks right. The two-tap cause (first tap spent as a hover) is not proven: the tap record was empty.
+
+## Status 2026-12-06 16:10 CST
+- Phone confirmed: one tap opens a chat at the newest message; photos and GIFs fit the screen width (commit 9e08056). A GIF's still picture loads but no video plays (shows white): cause not found yet.
+- The chat's name was missing from the top bar: measured, the four buttons took 216 of 292 points. Fixed (277e946, review fix cd1b992): the name takes the room left, Search is hidden in the chat's top bar (each button sits in its own box, so only Search goes), buttons closer. Layout report now also records what covers each picture, the last two messages' boxes and the top bar's icon names (sizes and names only).
+- Cloud run 47707791805 passed (Mac green, iPhone self-test 0 failed). Installed on John's iPhone.
+- Still open: name shows on the real phone (John to check), GIF plays, the wide empty strip beside messages.
