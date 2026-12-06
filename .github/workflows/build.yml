@@ -15,8 +15,21 @@ jobs:
       - name: Mac tests
         run: |
           xcodebuild test -project ChatShelf.xcodeproj -scheme ChatShelf -configuration Debug -derivedDataPath dd \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- 2>&1 | tail -60
-          exit ${PIPESTATUS[0]}
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- 2>&1 | tee mac-test.log | tail -60
+          code=${PIPESTATUS[0]}
+          grep -E "FAIL" mac-test.log | head -20 || true   # the failing check names, which the tail above can cut off
+          exit $code
+      # Unsigned Release app for installing on John's Mac; scripts/install-mac.sh signs and installs it.
+      - name: Release app
+        run: |
+          xcodebuild build -project ChatShelf.xcodeproj -scheme ChatShelf -configuration Release -derivedDataPath rel \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -5
+          ditto -c -k --keepParent rel/Build/Products/Release/ChatShelf.app ChatShelf-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: ChatShelf-mac.zip
+          retention-days: 7
 
   iphone:
     runs-on: macos-26
