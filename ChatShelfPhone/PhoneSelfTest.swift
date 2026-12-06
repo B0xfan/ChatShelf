@@ -116,8 +116,8 @@ enum PhoneSelfTest {
         check("an empty name is refused", (try? model.rename(shop.id, to: "  ")) == nil)
 
         // Links
-        let page = model.pages[shop.id]!
-        let outside = await page.webView(page.webView, decidePolicyFor: FakeAction(url: URL(string: "https://example.com/")!))
+        // Not kept in a variable: a page still held here keeps its login store in use, and Remove can't delete it.
+        let outside = await model.pages[shop.id]!.webView(model.pages[shop.id]!.webView, decidePolicyFor: FakeAction(url: URL(string: "https://example.com/")!))
         check("outside links don't open in the page", outside == .cancel)
         check("PhoneTheme initials", PhoneTheme.initials("Playa Pages") == "PP" && PhoneTheme.initials("personal") == "P")
 
