@@ -53,8 +53,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         scripts.addUserScript(WKUserScript(source: Bridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.userContentController = scripts
         #if os(iOS)
-        // WhatsApp Web is made for a computer: lay it out at computer width and shrink it to the phone's width.
-        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
+        // No desktop content mode: it keeps the page at least computer width, so phone width ran off the screen.
+        // The computer browser name (customUserAgent) is what WhatsApp checks; the sign-in page gets computer width from the script.
         configuration.allowsInlineMediaPlayback = true
         scripts.addUserScript(WKUserScript(source: Self.phoneScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
@@ -193,6 +193,29 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     #if os(iOS)
+    /// Sizes and structure of WhatsApp's page (no chat text), for checking the phone layout against the real page.
+    func layoutReport() async -> String {
+        let script = #"""
+        (() => {
+          const box = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+            const name = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '')
+              + [...e.attributes].filter(a => a.name.startsWith('data-cs')).map(a => '{' + a.name.slice(8) + '}').join('');
+            return [name, 'x' + Math.round(r.left), 'w' + Math.round(r.width), 'h' + Math.round(r.height), s.display, 'width:' + s.width, 'min:' + s.minWidth, 'max:' + s.maxWidth, 'font:' + s.fontSize].join(' '); };
+          const side = document.getElementById('pane-side');
+          const chain = [];
+          for (let n = side; n && n.parentElement; n = n.parentElement)
+            chain.push(box(n) + '\n    beside: ' + [...n.parentElement.children].filter(c => c !== n).map(box).join('\n            '));
+          const wide = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 2; });
+          const title = side && side.querySelector('span[title]');
+          return JSON.stringify({ innerWidth, screen: screen.width, scale: visualViewport ? visualViewport.scale : null,
+            pageWidth: document.documentElement.scrollWidth, viewport: [...document.querySelectorAll('meta[name=viewport]')].map(m => m.content),
+            classes: document.documentElement.className, platform: navigator.platform, signedIn: !!side,
+            nameFont: title ? getComputedStyle(title).fontSize : null, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain }, null, 1);
+        })()
+        """#
+        return (try? await webView.evaluateJavaScript(script)) as? String ?? "no report"
+    }
+
     static let phoneWidth = "width=device-width, initial-scale=1"
     /// WhatsApp's sign-in page is cut off at phone width, so it gets computer width (shrunk to fit). Once signed in,
     /// the page goes back to phone width and is rearranged like the WhatsApp app: the chat list fills the screen,
@@ -201,7 +224,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private static let phoneScript = #"""
     (() => {
       const phone = '\#(phoneWidth)';
-      let want = 'width=1024', on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
+      // Phone width while loading, so WhatsApp's loading screen reads at normal size; the sign-in page switches to computer width.
+      let want = phone, on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
       const html = document.documentElement;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
       const fit = () => {
@@ -331,7 +355,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
       window.chatShelfPhone = (signedIn) => {
         if (signedIn && !on) {
-          find();   // while the page still has computer width, so both columns are on screen
+          find();   // usually fails at phone width; mark() then goes back to computer width and searches again
           on = true;
           lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
           html.classList.add('cs-one');
@@ -365,6 +389,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         .observe(document.body, { childList: true, subtree: true });
       // Accounts not on screen skip the work above and catch up when shown.
       document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+      // A width change (computer width for the search, phone width after) is searched again without waiting for a page change.
+      addEventListener('resize', () => { if (on && !queued) { queued = true; setTimeout(tick, 60); } });
       new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
       send({ type: 'view', chat: false });
       fit();

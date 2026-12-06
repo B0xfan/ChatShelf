@@ -104,6 +104,12 @@ enum PhoneSelfTest {
         // One column, like the WhatsApp app
         // The page is looked up each time, not kept: a page still held here keeps its login store in use.
         func page(_ script: String) async -> Bool { (try? await model.pages[shop.id]?.webView.evaluateJavaScript(script)) as? Bool == true }
+        var fits = false
+        for _ in 0..<50 where !fits {
+            fits = await page("innerWidth === screen.width && document.documentElement.scrollWidth <= innerWidth")
+            if !fits { try? await Task.sleep(nanoseconds: 100_000_000) }
+        }
+        check("signed in, the page is exactly as wide as the screen", fits)
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
         await js(model.pages[shop.id], "document.querySelector('#pane-side [role=listitem]').click()")
