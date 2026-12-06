@@ -20,7 +20,7 @@ struct AddAccountSheet: View {
                         .focused($nameFocused)
                         .submitLabel(.done)
                         .onSubmit(add)
-                        .onChange(of: name) { if $0.count > AccountBook.maxNameLength { name = String($0.prefix(AccountBook.maxNameLength)) } }
+                        .onChange(of: name) { _, typed in if typed.count > AccountBook.maxNameLength { name = String(typed.prefix(AccountBook.maxNameLength)) } }
                 } header: { Text("Name") } footer: { Text("Only you see this name.") }
 
                 Section("Kind") {

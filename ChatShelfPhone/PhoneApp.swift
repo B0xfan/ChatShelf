@@ -16,7 +16,7 @@ struct ChatShelfPhoneApp: App {
                     await PhoneSelfTest.runIfAsked(model)
                 }
                 // Cover the chats before iPhone takes the app switcher's picture.
-                .onChange(of: phase) { if $0 != .active { model.leaving() } }
+                .onChange(of: phase) { _, now in if now != .active { model.leaving() } }
         }
     }
 }

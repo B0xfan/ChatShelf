@@ -32,7 +32,7 @@ struct PhoneRoot: View {
         } message: { account in
             Text("This signs \(account.name) out of WhatsApp on this iPhone and deletes its saved login. Your other accounts aren't affected.")
         }
-        .onChange(of: model.renaming) { newName = $0?.name ?? "" }
+        .onChange(of: model.renaming) { _, account in newName = account?.name ?? "" }
         .preferredColorScheme(PhoneTheme.scheme(model.state.appearance))
     }
 
@@ -151,7 +151,7 @@ struct AccountRow: View {
                 .padding(.top, 2)
                 .padding(.bottom, 12)
             }
-            .onChange(of: model.state.book.selectedID) { id in withAnimation { scroller.scrollTo(id) } }
+            .onChange(of: model.state.book.selectedID) { _, id in withAnimation { scroller.scrollTo(id) } }
         }
     }
 }
