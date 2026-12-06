@@ -82,6 +82,11 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
         check("sign-out shows the sign-in help", await eventually { model.signedOut.contains(shop.id) })
         check("sign-out sends one notice", model.notifier.posted.count == posted + 1 && model.notifier.posted.last?.kind == .notice)
+        model.leaving(background: true)
+        check("leaving while signing in keeps the page running a short while", model.keepRunningTask != .invalid)
+        model.cameBack()
+        check("coming back gives that time back", model.keepRunningTask == .invalid)
+        model.chatsHidden = false
         await js(model.pages[shop.id], "window.chatShelfTest.signIn()")
         check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
 
@@ -92,12 +97,14 @@ enum PhoneSelfTest {
         check("a pause without leaving uncovers them", !model.chatsHidden)
         model.leaving(background: false)
         model.leaving(background: true)
+        check("leaving with every account signed in asks for no extra time", model.keepRunningTask == .invalid)
         model.cameBack()
         check("after leaving the app they stay covered", model.chatsHidden)
         model.chatsHidden = false
         model.setHideWhenLeaving(false)
         model.leaving(background: true)
         check("the setting turned off leaves chats showing", !model.chatsHidden)
+        model.cameBack()
         model.setHideWhenLeaving(true)
 
         // Account menu

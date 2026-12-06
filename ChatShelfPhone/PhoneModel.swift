@@ -183,6 +183,7 @@ final class PhoneModel: ObservableObject, PageOwner {
     /// Called as Chat Shelf stops being active. Covers at once, since the app switcher shows the app before it
     /// goes to the background; a pause that ends without leaving the app takes the cover off again.
     func leaving(background: Bool) {
+        if background, !signedOut.isEmpty { keepRunning() }
         guard state.hideWhenLeaving else { return }
         if background { pauseCover = false } else if !chatsHidden { pauseCover = true }
         chatsHidden = true
@@ -191,6 +192,24 @@ final class PhoneModel: ObservableObject, PageOwner {
     func cameBack() {
         if pauseCover { chatsHidden = false }
         pauseCover = false
+        endKeepRunning()
+    }
+
+    /// While an account is still signing in, asks iPhone for its short grace time (about 30 seconds) after Chat Shelf
+    /// leaves the screen, so WhatsApp's page can finish linking while the code is typed into WhatsApp on the same phone.
+    private(set) var keepRunningTask: UIBackgroundTaskIdentifier = .invalid
+
+    private func keepRunning() {
+        guard keepRunningTask == .invalid else { return }
+        keepRunningTask = UIApplication.shared.beginBackgroundTask(withName: "Finish WhatsApp linking") { [weak self] in
+            self?.endKeepRunning()
+        }
+    }
+
+    private func endKeepRunning() {
+        guard keepRunningTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(keepRunningTask)
+        keepRunningTask = .invalid
     }
 
     private func save() {

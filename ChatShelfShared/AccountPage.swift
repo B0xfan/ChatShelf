@@ -50,6 +50,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // WhatsApp Web is made for a computer: lay it out at computer width and shrink it to the phone's width.
         configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         configuration.allowsInlineMediaPlayback = true
+        // WhatsApp's own viewport tag asks for phone width, which cuts its computer layout off on the right.
+        // Ask for computer width instead, so iPhone shrinks the whole page to fit (pinch to zoom in).
+        scripts.addUserScript(WKUserScript(source: Self.computerWidth, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = WebAddress.userAgent
@@ -179,6 +182,21 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         }
         return nil
     }
+
+    #if os(iOS)
+    private static let computerWidth = """
+    (() => {
+      const fit = () => {
+        const tags = [...document.querySelectorAll('meta[name=viewport]')];
+        if (!tags.length) { const tag = document.createElement('meta'); tag.name = 'viewport'; document.head.appendChild(tag); tags.push(tag); }
+        // WebKit follows the last tag, so set them all.
+        tags.forEach(tag => { if (tag.content !== 'width=1024') tag.content = 'width=1024'; });
+      };
+      fit();
+      new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+    })();
+    """
+    #endif
 
     /// Opens a link in the person's browser (or Mail, Phone).
     private static func openOutside(_ url: URL) {
