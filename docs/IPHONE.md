@@ -55,3 +55,9 @@
 - Cloud run 47701252511 passed (Mac 47 tests, iPhone self-test 0 failed, incl. "page fits the screen"). Installed on John's iPhone.
 - Still to measure on the phone: layout report with the new build (phone was locked), and the open-chat screen (layout-report-chat.txt).
 - Phone-number chats not opening (Mac agent): another session is on it, branch fix/agent-open-chat.
+
+## Status 2026-12-06 15:36 CST
+- John: small text flashed first on open, a chat took two taps, a chat did not open at the newest or first unread message.
+- Fixed (commits 4d9832e, bd93442 and the Back fix after them): the page starts at the account's text size and stays blank, not tiny, while WhatsApp's columns are found; a short tap on a chat row is passed on as a click at once (a tap that stops a scrolling list opens nothing); the side not shown keeps its size, invisible, so WhatsApp can scroll a chat to its newest message while it opens; Back right after a tap no longer reopens the chat. Both reviews run, findings fixed.
+- Cloud run 47704276826 passed (Mac green, iPhone self-test 0 failed, incl. "tapping a chat once opens it full screen" with a finger tap). Installed on John's iPhone; login store 23922b84 kept.
+- Still to confirm on the phone: one tap opens a chat, it opens at the newest or first unread message, GIFs play, the font looks right. The two-tap cause (first tap spent as a hover) is not proven: the tap record was empty.
