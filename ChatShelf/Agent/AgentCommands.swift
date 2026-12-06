@@ -16,7 +16,7 @@ enum AgentCommands {
         AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts and the last message.",
                      params: [accountParam, .init(name: "limit", kind: .integer, help: "at most this many chats (default 30)")],
                      example: "chatshelf chats list --account \"Surf Shop\" --json", readOnly: true,
-                     log: { _, _ in "Listed chats" }) { args, model in
+                     log: { _, _ in ActivityLog.listed }) { args, model in
             var result = try await ChatReader.run("list", on: page(args, model).webView, limit: args.int("limit", default: 30))
             result["ok"] = nil
             return result

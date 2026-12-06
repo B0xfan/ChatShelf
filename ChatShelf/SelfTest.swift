@@ -528,10 +528,12 @@ enum SelfTest {
                      && model.file.directory != ShelfFile.standard().directory
                      && ActivityLog.agentName("claude-code") == "Claude" && ActivityLog.agentName(nil) == "Agent"
                      && ActivityLog.agentName("audrey") == "Audrey", "\(model.activity.map(\.what))")
-        let many = (0..<1005).map { ActivityEntry(time: now.addingTimeInterval(Double(-$0)), agent: "Audrey", what: "\($0)", account: "") }
-        let capped = ActivityLog.pruned(many.shuffled(), now: now)
-        report.check("Agent Activity keeps only the newest 1,000 entries", capped.count == 1000 && capped.first?.what == "0"
-                     && capped.last?.what == "999", "\(capped.count)")
+        let lists = (0..<1005).map { ActivityEntry(time: now.addingTimeInterval(Double(-$0)), agent: "Audrey", what: ActivityLog.listed, account: "") }
+        let read = ActivityEntry(time: now.addingTimeInterval(-5000), agent: "Audrey", what: "Read the chat with Ana", account: "")
+        let capped = ActivityLog.pruned((lists + [read]).shuffled(), now: now)
+        report.check("Agent Activity keeps only the newest 1,000 Listed chats lines and every read or reply line",
+                     capped.count == 1001 && capped.first?.time == now && capped.last == read
+                     && capped.filter { $0.what == ActivityLog.listed }.last?.time == now.addingTimeInterval(-999), "\(capped.count)")
     }
 
     /// A file dragged in from Finder reaches the page (WebKit's own drop handling), with its contents readable.

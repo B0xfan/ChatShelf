@@ -9,17 +9,24 @@ struct ActivityEntry: Codable, Equatable, Identifiable {
     var account: String
 }
 
-/// Agent Activity keeps the last 7 days, at most the newest 1,000 entries, newest first.
+/// Agent Activity keeps the last 7 days, newest first. Only "Listed chats" lines are capped, at the newest 1,000,
+/// so an agent listing chats in a loop can't push the read and reply lines out.
 enum ActivityLog {
     static let keep: TimeInterval = 7 * 24 * 3600
     static let most = 1000
+    static let listed = "Listed chats"
 
     static func adding(_ entry: ActivityEntry, to entries: [ActivityEntry], now: Date = Date()) -> [ActivityEntry] {
         pruned([entry] + entries, now: now)
     }
 
     static func pruned(_ entries: [ActivityEntry], now: Date = Date()) -> [ActivityEntry] {
-        Array(entries.filter { now.timeIntervalSince($0.time) <= keep }.sorted { $0.time > $1.time }.prefix(most))
+        var listedLeft = most
+        return entries.filter { now.timeIntervalSince($0.time) <= keep }.sorted { $0.time > $1.time }.filter {
+            guard $0.what == listed else { return true }
+            listedLeft -= 1
+            return listedLeft >= 0
+        }.prefix(10 * most).map { $0 } // backstop for an agent reading or replying in a loop
     }
 
     /// The name an agent goes by: what its MCP client or CHATSHELF_AGENT says, "Agent" when nothing does.
