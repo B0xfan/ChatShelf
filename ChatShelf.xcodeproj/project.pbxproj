@@ -20,6 +20,7 @@
 		C5A100000000000000000004 /* ChatShelf.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChatShelf.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C5A100000000000000000005 /* ChatShelfTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ChatShelfTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C5A10000000000000000000A /* ChatShelf.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ChatShelf.entitlements; sourceTree = "<group>"; };
+		C5A100000000000000000020 /* ChatShelfPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChatShelfPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -36,6 +37,16 @@
 		C5A100000000000000000008 /* ChatShelfTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ChatShelfTests;
+			sourceTree = "<group>";
+		};
+		C5A100000000000000000021 /* ChatShelfShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ChatShelfShared;
+			sourceTree = "<group>";
+		};
+		C5A100000000000000000022 /* ChatShelfPhone */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ChatShelfPhone;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -55,6 +66,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C5A100000000000000000025 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -63,6 +81,8 @@
 			children = (
 				C5A100000000000000000006 /* ChatShelf */,
 				C5A100000000000000000007 /* ChatShelfCore */,
+				C5A100000000000000000021 /* ChatShelfShared */,
+				C5A100000000000000000022 /* ChatShelfPhone */,
 				C5A100000000000000000008 /* ChatShelfTests */,
 				C5A100000000000000000009 /* Config */,
 				C5A100000000000000000003 /* Products */,
@@ -74,6 +94,7 @@
 			children = (
 				C5A100000000000000000004 /* ChatShelf.app */,
 				C5A100000000000000000005 /* ChatShelfTests.xctest */,
+				C5A100000000000000000020 /* ChatShelfPhone.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -104,6 +125,7 @@
 			fileSystemSynchronizedGroups = (
 				C5A100000000000000000006 /* ChatShelf */,
 				C5A100000000000000000007 /* ChatShelfCore */,
+				C5A100000000000000000021 /* ChatShelfShared */,
 			);
 			name = ChatShelf;
 			packageProductDependencies = (
@@ -135,6 +157,30 @@
 			productReference = C5A100000000000000000005 /* ChatShelfTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		C5A100000000000000000023 /* ChatShelfPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C5A100000000000000000027 /* Build configuration list for PBXNativeTarget "ChatShelfPhone" */;
+			buildPhases = (
+				C5A100000000000000000024 /* Sources */,
+				C5A100000000000000000025 /* Frameworks */,
+				C5A100000000000000000026 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C5A100000000000000000022 /* ChatShelfPhone */,
+				C5A100000000000000000007 /* ChatShelfCore */,
+				C5A100000000000000000021 /* ChatShelfShared */,
+			);
+			name = ChatShelfPhone;
+			packageProductDependencies = (
+			);
+			productName = ChatShelfPhone;
+			productReference = C5A100000000000000000020 /* ChatShelfPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -151,6 +197,9 @@
 					C5A10000000000000000000C = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = C5A10000000000000000000B;
+					};
+					C5A100000000000000000023 = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -170,6 +219,7 @@
 			targets = (
 				C5A10000000000000000000B /* ChatShelf */,
 				C5A10000000000000000000C /* ChatShelfTests */,
+				C5A100000000000000000023 /* ChatShelfPhone */,
 			);
 		};
 /* End PBXProject section */
@@ -189,6 +239,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C5A100000000000000000026 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -200,6 +257,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C5A100000000000000000010 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5A100000000000000000024 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -380,6 +444,77 @@
 			};
 			name = Release;
 		};
+		C5A100000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LJZ32VB25F;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Chat Shelf";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Chat Shelf uses the camera only when you record a video note or make a video call in WhatsApp.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Chat Shelf uses the microphone only when you record a voice note or make a call in WhatsApp.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf.ios;
+				PRODUCT_MODULE_NAME = ChatShelfPhone;
+				PRODUCT_NAME = ChatShelfPhone;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C5A100000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LJZ32VB25F;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Chat Shelf";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Chat Shelf uses the camera only when you record a video note or make a video call in WhatsApp.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Chat Shelf uses the microphone only when you record a voice note or make a call in WhatsApp.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf.ios;
+				PRODUCT_MODULE_NAME = ChatShelfPhone;
+				PRODUCT_NAME = ChatShelfPhone;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -406,6 +541,15 @@
 			buildConfigurations = (
 				C5A10000000000000000001C /* Debug */,
 				C5A10000000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C5A100000000000000000027 /* Build configuration list for PBXNativeTarget "ChatShelfPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C5A100000000000000000028 /* Debug */,
+				C5A100000000000000000029 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

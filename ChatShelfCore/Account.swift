@@ -21,6 +21,19 @@ enum AccountColor: String, Codable, CaseIterable, Equatable {
     case green, teal, blue, purple, orange, graphite
 
     var label: String { rawValue.capitalized }
+
+    /// Six tile colors, each a step apart in lightness as well as hue (L* 51, 48, 45, 40, 36, 30), all keeping
+    /// the white letters at 4.3:1 or better and standing off a dark background (L* 15).
+    var hex: UInt32 {
+        switch self {
+        case .green: return 0x1F8A5B
+        case .teal: return 0x0F6B63
+        case .blue: return 0x2F6FD0
+        case .purple: return 0x53309C
+        case .orange: return 0xA8520C
+        case .graphite: return 0x55555B
+        }
+    }
 }
 
 /// One WhatsApp login on the shelf.
@@ -43,6 +56,9 @@ struct Account: Codable, Identifiable, Equatable {
         self.kind = kind
         self.dataStoreID = dataStoreID
     }
+
+    /// The tile's color: the one picked, or green for Personal and teal for Business.
+    var tileColor: AccountColor { color ?? (kind == .business ? .teal : .green) }
 
     private enum CodingKeys: String, CodingKey { case id, name, kind, dataStoreID, muted, color, zoom }
 

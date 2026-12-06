@@ -27,6 +27,8 @@ struct ShelfState: Codable, Equatable {
     var shortcut: KeyShortcut?
     /// When off, every agent request is refused.
     var agentAccess = true
+    /// iPhone only: chats are covered whenever Chat Shelf leaves the screen, so the app switcher never shows them.
+    var hideWhenLeaving = true
     /// Data stores of removed accounts that WebKit hasn't deleted yet; retried on the next launch.
     var pendingStoreRemovals: [UUID] = []
 
@@ -34,7 +36,7 @@ struct ShelfState: Codable, Equatable {
 
     init(book: AccountBook) { self.book = book }
 
-    private enum CodingKeys: String, CodingKey { case book, quiet, notificationsOn, soundOn, appearance, menuBarIcon, shortcut, agentAccess, pendingStoreRemovals }
+    private enum CodingKeys: String, CodingKey { case book, quiet, notificationsOn, soundOn, appearance, menuBarIcon, shortcut, agentAccess, hideWhenLeaving, pendingStoreRemovals }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -46,6 +48,7 @@ struct ShelfState: Codable, Equatable {
         menuBarIcon = (try? container.decodeIfPresent(Bool.self, forKey: .menuBarIcon)) ?? false
         shortcut = try? container.decodeIfPresent(KeyShortcut.self, forKey: .shortcut)
         agentAccess = (try? container.decodeIfPresent(Bool.self, forKey: .agentAccess)) ?? true
+        hideWhenLeaving = (try? container.decodeIfPresent(Bool.self, forKey: .hideWhenLeaving)) ?? true
         pendingStoreRemovals = try container.decodeIfPresent([UUID].self, forKey: .pendingStoreRemovals) ?? []
     }
 }
