@@ -24,6 +24,7 @@ struct PhoneRoot: View {
         .alert("Rename", isPresented: present($model.renaming), presenting: model.renaming) { account in
             TextField("Name", text: $newName)
             Button("Rename") { try? model.rename(account.id, to: newName) }
+                .disabled((try? AccountBook.clean(newName)) == nil)
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("Only you see this name.") }
         .alert("Remove \(model.removing?.name ?? "this account")?", isPresented: present($model.removing), presenting: model.removing) { account in
@@ -105,12 +106,13 @@ struct PageMenu: View {
         Menu {
             Button("Reload", systemImage: "arrow.clockwise") { model.reload(account.id) }
             Section("Text size for \(account.name)") {
+                // The menu stays open between taps, so each tap reads the zoom as it is now.
                 ControlGroup {
-                    Button("Smaller", systemImage: "textformat.size.smaller") { model.setZoom(account.id, TextSize.smaller(account.zoom)) }
+                    Button("Smaller", systemImage: "textformat.size.smaller") { model.setZoom(account.id, TextSize.smaller(model.zoom(account.id))) }
                         .disabled(account.zoom <= TextSize.steps.first!)
                     Button("\(Int((account.zoom * 100).rounded()))%") { model.setZoom(account.id, 1) }
                         .accessibilityLabel("Actual size")
-                    Button("Bigger", systemImage: "textformat.size.larger") { model.setZoom(account.id, TextSize.bigger(account.zoom)) }
+                    Button("Bigger", systemImage: "textformat.size.larger") { model.setZoom(account.id, TextSize.bigger(model.zoom(account.id))) }
                         .disabled(account.zoom >= TextSize.steps.last!)
                 }
                 .menuActionDismissBehavior(.disabled)

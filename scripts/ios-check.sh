@@ -10,6 +10,7 @@ d=json.load(sys.stdin)["devices"]
 c=[x for k,v in d.items() if "iOS" in k for x in v if "iPhone" in x["name"]]
 pick=[x for x in c if "Pro" in x["name"] and "Max" not in x["name"]] or c
 print(pick[-1]["udid"])')
+[ -n "$UDID" ] || { echo "no iPhone simulator on this runner"; exit 1; }
 echo "simulator $UDID"
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b

@@ -86,11 +86,17 @@ enum PhoneSelfTest {
         check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
 
         // Hide chats when leaving
-        model.leaving()
-        check("chats are covered when leaving", model.chatsHidden)
+        model.leaving(background: false)
+        check("chats are covered as soon as the app pauses", model.chatsHidden)
+        model.cameBack()
+        check("a pause without leaving uncovers them", !model.chatsHidden)
+        model.leaving(background: false)
+        model.leaving(background: true)
+        model.cameBack()
+        check("after leaving the app they stay covered", model.chatsHidden)
         model.chatsHidden = false
         model.setHideWhenLeaving(false)
-        model.leaving()
+        model.leaving(background: true)
         check("the setting turned off leaves chats showing", !model.chatsHidden)
         model.setHideWhenLeaving(true)
 

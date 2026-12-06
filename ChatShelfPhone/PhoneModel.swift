@@ -39,6 +39,7 @@ final class PhoneModel: ObservableObject, PageOwner {
     var accounts: [Account] { state.book.accounts }
     var selected: Account? { state.book.selected }
     func unreadCount(_ id: UUID) -> Int { unread[id] ?? 0 }
+    func zoom(_ id: UUID) -> Double { state.book.account(id)?.zoom ?? 1 }
 
     /// Creates every account's page so unread counts keep updating while another account shows.
     func start() async {
@@ -46,6 +47,7 @@ final class PhoneModel: ObservableObject, PageOwner {
             await removeStore(storeID)
         }
         state.pendingStoreRemovals.removeAll { id in accounts.contains { $0.dataStoreID == id } }
+        save()
         for account in accounts { page(for: account) }
     }
 
@@ -175,9 +177,20 @@ final class PhoneModel: ObservableObject, PageOwner {
     func setAppearance(_ choice: AppearanceChoice) { state.appearance = choice; save() }
     func setHideWhenLeaving(_ on: Bool) { state.hideWhenLeaving = on; save() }
 
-    /// Called as Chat Shelf leaves the screen, before iPhone takes the app switcher's picture.
-    func leaving() {
-        if state.hideWhenLeaving { chatsHidden = true }
+    /// True while the cover is only for a pause (Control Center, a permission prompt), not for leaving the app.
+    private var pauseCover = false
+
+    /// Called as Chat Shelf stops being active. Covers at once, since the app switcher shows the app before it
+    /// goes to the background; a pause that ends without leaving the app takes the cover off again.
+    func leaving(background: Bool) {
+        guard state.hideWhenLeaving else { return }
+        if background { pauseCover = false } else if !chatsHidden { pauseCover = true }
+        chatsHidden = true
+    }
+
+    func cameBack() {
+        if pauseCover { chatsHidden = false }
+        pauseCover = false
     }
 
     private func save() {
