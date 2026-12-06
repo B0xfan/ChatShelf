@@ -322,10 +322,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
-           nothing in a message is wider than its row; pictures keep their shape when narrowed. */
+           a box holding a photo, GIF or video is never wider than its row (text bubbles and emoji keep WhatsApp's own limits). */
         html.cs-one.cs-chat #main [role=row] > div > div > div > div { padding-left: 14px !important; padding-right: 14px !important; }
-        html.cs-one.cs-chat #main [role=row] * { max-width: 100% !important; }
-        html.cs-one.cs-chat #main [role=row] :is(img, video) { object-fit: cover; }
+        html.cs-one.cs-chat #main [role=row] :is(:has(img[src^="blob:"], video), img, video) { max-width: 100% !important; }
+        html.cs-one.cs-chat #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
         html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }

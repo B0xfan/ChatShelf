@@ -129,9 +129,14 @@ enum PhoneSelfTest {
         check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
         check("the open chat replaces the list",
               await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
+        // The test page redraws its messages 400 ms after a chat opens, which would wipe the row below.
+        try? await Task.sleep(nanoseconds: 700_000_000)
         // A GIF row as on John's phone: four boxes down sits the row with computer gutters (62 left, 57 right), then a 336-wide box.
-        await js(model.pages[shop.id], "document.querySelector('#main .log').insertAdjacentHTML('beforeend', '<div role=row id=cs-gif><div><div><div><div style=\\'display:flex;padding:0 57px 0 62px\\'><div style=\\'width:336px;max-width:336px\\'><div style=\\'width:330px;height:192px\\'><img style=\\'width:330px;height:192px;display:block\\'></div></div></div></div></div></div></div>')")
-        check("a GIF in an open chat fits the screen", await pageBecomes("[...document.querySelectorAll('#cs-gif *')].every(n => n.getBoundingClientRect().right <= innerWidth + 1)"))
+        await js(model.pages[shop.id], "document.querySelector('#main .log').insertAdjacentHTML('beforeend', '<div role=row id=cs-gif><div><div><div><div style=\\'display:flex;padding:0 57px 0 62px\\'><div style=\\'width:336px;max-width:336px\\'><div style=\\'width:330px;height:192px\\'><img src=\\'blob:x\\' style=\\'width:330px;height:192px;display:block\\'></div></div></div></div></div></div></div>')")
+        check("a GIF in an open chat fits the screen", await pageBecomes("document.querySelectorAll('#cs-gif *').length > 2 && [...document.querySelectorAll('#cs-gif *')].every(n => n.getBoundingClientRect().right <= innerWidth + 1)"))
+        // As on John's phone: the GIF's box grows after the picture was first measured.
+        await js(model.pages[shop.id], "document.querySelector('#cs-gif img').parentElement.style.width = '400px'")
+        check("a GIF box that grows later still fits", await pageBecomes("document.querySelectorAll('#cs-gif *').length > 2 && [...document.querySelectorAll('#cs-gif *')].every(n => n.getBoundingClientRect().right <= innerWidth + 1)"))
         check("messages use the phone's narrow side gutters", await pageBecomes("parseFloat(getComputedStyle(document.querySelector('#cs-gif > div > div > div > div')).paddingLeft) <= 16"))
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
