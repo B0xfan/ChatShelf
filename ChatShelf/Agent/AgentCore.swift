@@ -22,12 +22,18 @@ struct AgentCommand {
     var example: String
     /// Only reads. Agents may run it without asking.
     var readOnly = false
+    /// False for `wait`, so a waiting agent doesn't hold up the others.
+    var queued = true
+    /// The line for Agent Activity, from the arguments and the result. Commands that only look at counts or settings have none.
+    var log: ((Args, JSONObject) -> String)?
     var run: @MainActor (Args, ShelfModel) async throws -> Any
 }
 
 /// The values a command was called with.
 struct Args {
     var values: [String: String]
+    /// Who asked, for Agent Activity and the agent notification.
+    var agent = "Agent"
 
     func string(_ name: String) -> String? { values[name] }
 
@@ -80,6 +86,8 @@ enum AgentRouter {
 
     /// Runs requests one at a time, so two agents can't click different chats in the same page at once.
     static func handle(_ request: Data, model: ShelfModel) async -> Data {
+        let name = (try? JSONSerialization.jsonObject(with: request) as? JSONObject)?["command"] as? String
+        if AgentCommands.all.first(where: { $0.name == name })?.queued == false { return await run(request, model: model) }
         let previous = queue
         let task = Task { @MainActor in
             _ = await previous?.value
@@ -89,7 +97,7 @@ enum AgentRouter {
         return await task.value
     }
 
-    /// A request is {"command": "chats list", "args": {"account": "Home"}}.
+    /// A request is {"command": "chats list", "args": {"account": "Home"}, "agent": "claude-code"}.
     private static func run(_ request: Data, model: ShelfModel) async -> Data {
         let reply: JSONObject
         do {
@@ -99,8 +107,13 @@ enum AgentRouter {
             guard let command = AgentCommands.all.first(where: { $0.name == name }) else {
                 throw AgentError.usage("unknown command \"\(name)\". Run `chatshelf help`")
             }
-            let args = Args(values: object["args"] as? [String: String] ?? [:])
-            reply = ["ok": true, "result": try await command.run(args, model)]
+            let args = Args(values: object["args"] as? [String: String] ?? [:], agent: ActivityLog.agentName(object["agent"] as? String))
+            let result = try await command.run(args, model)
+            if let what = command.log?(args, result as? JSONObject ?? [:]) {
+                let place = command.params.contains { $0.name == "account" } ? (try? AgentCommands.account(args, model).name) ?? "" : "All accounts"
+                model.logActivity(agent: args.agent, what: what, account: place)
+            }
+            reply = ["ok": true, "result": result]
         } catch let error as AgentError {
             reply = error.json
         } catch {

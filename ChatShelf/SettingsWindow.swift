@@ -112,7 +112,9 @@ struct SettingsPane: View {
             check("Let agents read chats and type replies", Binding(get: { model.state.agentAccess }, set: model.setAgentAccess),
                   help: "Agents never press Send. You always do. Turn this off and every agent is refused until you turn it back on.")
         }
-        // The "Activity: Show Agent Activity" row goes here.
+        LabeledContent("Activity:") {
+            Button("Show Agent Activity") { NSApp.sendAction(#selector(AppDelegate.showAgentActivity), to: nil, from: nil) }
+        }
     }
 
     /// A checkbox with its help text lined up under the checkbox's title.

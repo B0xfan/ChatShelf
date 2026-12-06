@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     private(set) var window: ShelfWindow!
     private let accountMenu = NSMenu(title: "Account")
     private var settingsWindow: ShelfWindow?
+    private var activityWindow: ShelfWindow?
     private var menuBarIcon: MenuBarIcon?
     private let globalShortcut = GlobalShortcut()
     private var shortcutWatch: AnyCancellable?
@@ -87,8 +88,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.didWake() }
         }
-        NotificationCenter.default.addObserver(forName: .chatShelfShowWindow, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showWindow() }
+        NotificationCenter.default.addObserver(forName: .chatShelfShowWindow, object: nil, queue: .main) { [weak self] note in
+            let page = note.object as? NSView
+            MainActor.assumeIsolated {
+                self?.showWindow()
+                // After a reply from a notification, typing goes to the page, so one Return sends it.
+                if let page { self?.window.makeFirstResponder(page) }
+            }
         }
     }
 
@@ -189,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         windowMenu.addItem(item("Chat Shelf", #selector(showMainWindow)))
+        windowMenu.addItem(item("Agent Activity", #selector(showAgentActivity), key: "a", modifiers: [.command, .option]))
         windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         add(windowMenu, to: main)
@@ -267,6 +274,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     @objc private func showSettings() {
         if settingsWindow == nil { settingsWindow = SettingsWindow.make(model: model) }
         settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    /// Also reached from Settings › Agents through the responder chain.
+    @objc func showAgentActivity() {
+        if activityWindow == nil { activityWindow = AgentActivityWindow.make(model: model) }
+        activityWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
     @objc private func toggleQuiet() { model.setQuiet(!model.state.quiet) }

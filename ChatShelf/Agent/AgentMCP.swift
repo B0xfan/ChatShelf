@@ -5,6 +5,9 @@ import Foundation
 /// to the running app, like the CLI. Register it once:
 ///   claude mcp add --scope user chatshelf -- "/Applications/Chat Shelf.app/Contents/MacOS/ChatShelf" mcp
 enum AgentMCP {
+    /// The client's own name from `initialize` ("claude-code"), shown in Agent Activity.
+    private static var client: String?
+
     static func serve() {
         while let line = readLine(strippingNewline: true) {
             guard let data = line.data(using: .utf8),
@@ -16,6 +19,7 @@ enum AgentMCP {
             var reply: JSONObject = ["jsonrpc": "2.0", "id": id]
             switch method {
             case "initialize":
+                client = (params["clientInfo"] as? JSONObject)?["name"] as? String
                 reply["result"] = [
                     "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                     "capabilities": ["tools": [:] as JSONObject],
@@ -49,7 +53,8 @@ enum AgentMCP {
         let arguments = (params["arguments"] as? JSONObject ?? [:]).mapValues { "\($0)" }
         do {
             guard AgentCommands.all.contains(where: { $0.name == name }) else { throw AgentError.usage("unknown tool \(name)") }
-            let reply = try AgentSocket.send(JSON.data(["command": name, "args": arguments]), launch: true)
+            let request: JSONObject = ["command": name, "args": arguments, "agent": client ?? "Agent"]
+            let reply = try AgentSocket.send(JSON.data(request), launch: true, within: AgentCommands.answerWithin(name, arguments))
             let object = (try? JSONSerialization.jsonObject(with: reply) as? JSONObject) ?? [:]
             let ok = object["ok"] as? Bool == true
             return ["content": [["type": "text", "text": JSON.string(ok ? object["result"] ?? [:] : object["error"] ?? [:])]], "isError": !ok]

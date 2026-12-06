@@ -44,6 +44,13 @@ enum Shots {
             return written
         }
         _ = await SelfTest.waitUntil { model.totalUnread == 11 }
+        // Agent Activity rows from the mockup, at today's 09:15 to 10:42.
+        let today = Calendar.current.startOfDay(for: Date())
+        for (minute, agent, what, account) in [(555, "Audrey", "Turned Quiet off", "All accounts"), (640, "Claude", "Listed unread chats", "Surf Shop"),
+                                               (641, "Claude", "Read the chat with Maria", "Surf Shop"),
+                                               (642, "Claude", "Typed a reply in Maria · waiting for you to press Send", "Surf Shop")] {
+            model.logActivity(agent: agent, what: what, account: account, at: today.addingTimeInterval(Double(minute) * 60))
+        }
 
         for (look, name) in looks {
             window.appearance = NSAppearance(named: name)
@@ -122,6 +129,15 @@ enum Shots {
                 written += await save("settings-\(tab.rawValue)-\(look)", settings, model, dir)
             }
             settings.orderOut(nil)
+
+            let activity = AgentActivityWindow.make(model: model)
+            activity.allowsOffscreen = true
+            activity.appearance = NSAppearance(named: name)
+            activity.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            activity.orderFrontRegardless()
+            await settle(activity)
+            written += await save("agent-activity-\(look)", activity, model, dir)
+            activity.orderOut(nil)
 
             model.select(ids[0])
             model.setQuiet(true)

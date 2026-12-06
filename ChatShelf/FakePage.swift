@@ -71,8 +71,18 @@ enum FakePage {
               if (!document.querySelector("[data-ref]")) { var code = document.createElement("div"); code.setAttribute("data-ref", "test"); document.body.appendChild(code); }
               return true; },
             signIn: function () { var code = document.querySelector("[data-ref]"); if (code) { code.remove(); }
-              var list = document.getElementById("pane-side-hidden"); if (list) { list.id = "pane-side"; } return true; }
+              var list = document.getElementById("pane-side-hidden"); if (list) { list.id = "pane-side"; } return true; },
+            dropped: "", droppedText: ""
           };
+          // Takes a file dropped from Finder, as WhatsApp does, and keeps its name and text for the self-test.
+          document.addEventListener("dragover", function (e) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+          document.addEventListener("drop", function (e) {
+            e.preventDefault();
+            var file = e.dataTransfer.files[0];
+            if (!file) { return; }
+            window.chatShelfTest.dropped = file.name;
+            file.text().then(function (text) { window.chatShelfTest.droppedText = text; });
+          });
         </script>
         </body></html>
         """

@@ -30,6 +30,8 @@ final class ShelfModel: ObservableObject {
     @Published var chatsHidden = false
     /// The shortcut from anywhere couldn't be set: another app holds that combination.
     @Published var shortcutTaken = false
+    /// Window › Agent Activity, newest first, last 7 days. Saved next to the account list.
+    @Published private(set) var activity: [ActivityEntry]
 
     let mode: RunMode
     let file: ShelfFile
@@ -50,7 +52,9 @@ final class ShelfModel: ObservableObject {
         self.file = file
         self.notifier = notifier
         state = file.load()
+        activity = file.loadActivity()
         notifier.onOpen = { [weak self] id in self?.openFromNotification(id) }
+        notifier.onReply = { [weak self] id, chat, text in Task { await self?.replyFromNotification(text, chat: chat, in: id) } }
     }
 
     var accounts: [Account] { state.book.accounts }
@@ -206,13 +210,93 @@ final class ShelfModel: ObservableObject {
 
     // MARK: Notifications
 
-    func received(_ notice: WebNotification, from id: UUID) {
+    func received(_ notice: WebNotification, from id: UUID, kind: Notifier.Kind = .message) {
         guard let account = state.book.account(id) else { return }
+        // Agents waiting for a message hear of it even during Quiet, Mute or with notifications off.
+        if kind == .message { messageArrived(id, chat: notice.title) }
         guard NotificationGate.shouldPost(state), !account.muted else {
             heldBack += 1
             return
         }
-        notifier.post(notice, for: account, sound: NotificationGate.shouldPlaySound(state))
+        notifier.post(notice, for: account, sound: NotificationGate.shouldPlaySound(state), kind: kind)
+    }
+
+    /// One notification each time an agent types a reply, held back like any other.
+    func agentTyped(_ agent: String, chat: String, in id: UUID) {
+        guard let account = state.book.account(id), let notice = WebNotification(body: [
+            "title": "\(agent) typed a reply to \(chat)", "body": "\(account.name) · check it and press Send", "tag": "agent-\(chat)",
+        ]) else { return }
+        received(notice, from: id, kind: .plain)
+    }
+
+    // MARK: Typing replies (never sending)
+
+    /// Types a reply into a chat's message box. Agents and the notification's Reply both come here.
+    /// Refuses ("busy") when the box already has text. Nothing is ever sent.
+    func typeReply(_ raw: String, chat: String, in account: Account) async throws -> JSONObject {
+        // shortcut: line breaks become spaces, because a typed line break can count as Enter (send) in WhatsApp. Upgrade if real multi-line drafts are needed.
+        let text = raw.components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ")
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw AgentError.usage("--text is empty") }
+        var result = try await ChatReader.run("draft", on: page(for: account).webView, chat: chat, text: text)
+        result["ok"] = nil
+        return result
+    }
+
+    /// Reply typed in a notification: into that chat's box, then the window comes forward there so one Return sends it.
+    @discardableResult
+    func replyFromNotification(_ text: String, chat: String, in id: UUID) async -> Bool {
+        guard let account = state.book.account(id) else { return false }
+        select(id)
+        var typed = true
+        do {
+            _ = try await typeReply(text, chat: chat, in: account)
+        } catch {
+            typed = false
+            // Never lose what was typed: it goes on the clipboard (not in test runs), and a notice says why.
+            if mode == .real {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+            let reason = (error as? AgentError)?.code == "busy" ? "The message box already has text." : "Chat Shelf couldn't find that chat's message box."
+            if let notice = WebNotification(body: ["title": "Your reply wasn't typed into \(chat)",
+                                                   "body": "\(reason) Your reply is on the clipboard.", "tag": "reply-failed"]) {
+                notifier.post(notice, for: account, sound: false, kind: .plain)
+            }
+        }
+        NotificationCenter.default.post(name: .chatShelfShowWindow, object: pages[id]?.webView)
+        return typed
+    }
+
+    // MARK: Agents waiting for a message
+
+    struct NewMessage { let account: UUID; let chat: String }
+
+    /// Agents in `chatshelf wait`, by ticket, with the account they wait on (nil: any).
+    private var messageWaiters: [UUID: (account: UUID?, done: (NewMessage?) -> Void)] = [:]
+
+    /// The next message WhatsApp announces, or nil when the time runs out.
+    func waitForMessage(in account: UUID?, seconds: Double) async -> NewMessage? {
+        let ticket = UUID()
+        return await withCheckedContinuation { done in
+            messageWaiters[ticket] = (account, { done.resume(returning: $0) })
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                self.messageWaiters.removeValue(forKey: ticket)?.done(nil)
+            }
+        }
+    }
+
+    private func messageArrived(_ id: UUID, chat: String) {
+        for (ticket, waiter) in messageWaiters where waiter.account == nil || waiter.account == id {
+            messageWaiters.removeValue(forKey: ticket)?.done(NewMessage(account: id, chat: chat))
+        }
+    }
+
+    // MARK: Agent Activity
+
+    func logActivity(agent: String, what: String, account: String, at time: Date = Date()) {
+        activity = ActivityLog.adding(ActivityEntry(time: time, agent: agent, what: what, account: account), to: activity)
+        do { try file.saveActivity(activity) } catch { NSLog("Chat Shelf: couldn't save Agent Activity: \(error.localizedDescription)") }
     }
 
     /// The page reported which screen it shows. One notification per sign-out, even during Quiet or Mute:
@@ -229,7 +313,7 @@ final class ShelfModel: ObservableObject {
             "body": "Open Chat Shelf and scan the code with your phone to link it again.",
             "tag": "signed-out",
         ]) else { return }
-        notifier.post(notice, for: account, sound: state.soundOn && !account.muted)
+        notifier.post(notice, for: account, sound: state.soundOn && !account.muted, kind: .notice)
     }
 
     func setQuiet(_ on: Bool) {

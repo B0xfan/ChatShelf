@@ -87,8 +87,8 @@ enum AgentSocket {
 
     /// Sends one request and returns the reply. Opens Chat Shelf in the background when it is not running,
     /// and then waits for WhatsApp to finish loading before giving up.
-    static func send(_ request: Data, launch: Bool, path: String = standardPath) throws -> Data {
-        if let reply = try? exchange(request, path: path) { return reply }
+    static func send(_ request: Data, launch: Bool, path: String = standardPath, within seconds: Int = 60) throws -> Data {
+        if let reply = try? exchange(request, path: path, within: seconds) { return reply }
         guard launch else { throw AgentError.unavailable("Chat Shelf is not running. Open it, or leave out --no-launch") }
         let bundle = AgentBinary.bundle
         guard bundle.pathExtension == "app" else { throw AgentError.unavailable("Chat Shelf is not running") }
@@ -98,7 +98,7 @@ enum AgentSocket {
         var last: Data?
         for _ in 0..<150 {
             Thread.sleep(forTimeInterval: 0.2)
-            guard let reply = try? exchange(request, path: path) else { continue }
+            guard let reply = try? exchange(request, path: path, within: seconds) else { continue }
             last = reply
             let error = (try? JSONSerialization.jsonObject(with: reply) as? JSONObject)?["error"] as? JSONObject
             if error?["code"] as? String != "not_ready" { return reply }
@@ -122,7 +122,7 @@ enum AgentSocket {
         setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 
-    static func exchange(_ request: Data, path: String) throws -> Data {
+    static func exchange(_ request: Data, path: String, within seconds: Int = 60) throws -> Data {
         let client = socket(AF_UNIX, SOCK_STREAM, 0)
         guard client >= 0 else { throw AgentError.unavailable("no socket") }
         defer { close(client) }
@@ -133,7 +133,7 @@ enum AgentSocket {
         }
         guard connected == 0 else { throw AgentError.unavailable("not running") }
         write(client, request + Data("\n".utf8))
-        var timeout = timeval(tv_sec: 60, tv_usec: 0)
+        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         return readLine(client)
     }

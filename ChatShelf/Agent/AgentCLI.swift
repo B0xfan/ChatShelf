@@ -72,7 +72,9 @@ enum AgentCLI {
             return 0
         }
         let values = try parse(rest, for: command)
-        let reply = try AgentSocket.send(JSON.data(["command": command.name, "args": values]), launch: launch)
+        let request: JSONObject = ["command": command.name, "args": values, "agent": ProcessInfo.processInfo.environment["CHATSHELF_AGENT"]
+                                   ?? (ProcessInfo.processInfo.environment["CLAUDECODE"] != nil ? "Claude" : "Agent")]
+        let reply = try AgentSocket.send(JSON.data(request), launch: launch, within: AgentCommands.answerWithin(command.name, values))
         guard let object = try? JSONSerialization.jsonObject(with: reply) as? JSONObject else {
             throw AgentError.invalid("Chat Shelf sent no answer")
         }
@@ -125,6 +127,7 @@ enum AgentCLI {
             lines.append("  " + command.name.padding(toLength: width, withPad: " ", startingAt: 0) + command.summary)
         }
         lines += ["", "Every command takes --json. More: chatshelf help <command>, chatshelf help --json.",
+                  "Set CHATSHELF_AGENT to your name to show it in Chat Shelf's Agent Activity window.",
                   "Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 app not running."]
         print(lines.joined(separator: "\n"))
         return 0

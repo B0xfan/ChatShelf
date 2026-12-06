@@ -15,7 +15,8 @@ enum AgentCommands {
         },
         AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts and the last message.",
                      params: [accountParam, .init(name: "limit", kind: .integer, help: "at most this many chats (default 30)")],
-                     example: "chatshelf chats list --account \"Surf Shop\" --json", readOnly: true) { args, model in
+                     example: "chatshelf chats list --account \"Surf Shop\" --json", readOnly: true,
+                     log: { _, _ in "Listed unread chats" }) { args, model in
             var result = try await ChatReader.run("list", on: page(args, model).webView, limit: args.int("limit", default: 30))
             result["ok"] = nil
             return result
@@ -23,7 +24,8 @@ enum AgentCommands {
         AgentCommand(name: "chats read", summary: "Open a chat and return its latest text messages. This shows that chat in its account and marks it read, as when John clicks it.",
                      params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `chats list` shows it"),
                               .init(name: "limit", kind: .integer, help: "at most this many of the latest messages (default 30)")],
-                     example: "chatshelf chats read --account \"Surf Shop\" --chat \"Ana\" --json") { args, model in
+                     example: "chatshelf chats read --account \"Surf Shop\" --chat \"Ana\" --json",
+                     log: { _, result in "Read the chat with \(result["chat"] ?? "")" }) { args, model in
             var result = try await ChatReader.run("read", on: page(args, model).webView, chat: args.required("chat"),
                                                   limit: args.int("limit", default: 30))
             result["ok"] = nil
@@ -32,13 +34,23 @@ enum AgentCommands {
         AgentCommand(name: "reply draft", summary: "Open a chat and type a reply into its message box for John to check and send. It is never sent. Fails if the box already has text.",
                      params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `chats list` shows it"),
                               .init(name: "text", required: true, help: "the reply. Line breaks become spaces")],
-                     example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"Yes, the board is ready.\" --json") { args, model in
-            // shortcut: line breaks become spaces, because a typed line break can count as Enter (send) in WhatsApp. Upgrade if real multi-line drafts are needed.
-            let text = try args.required("text").components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ")
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw AgentError.usage("--text is empty") }
-            var result = try await ChatReader.run("draft", on: page(args, model).webView, chat: args.required("chat"), text: text)
-            result["ok"] = nil
+                     example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"Yes, the board is ready.\" --json",
+                     log: { _, result in "Typed a reply in \(result["chat"] ?? "") · waiting for you to press Send" }) { args, model in
+            let account = try account(args, model)
+            let result = try await model.typeReply(args.required("text"), chat: args.required("chat"), in: account)
+            model.agentTyped(args.agent, chat: result["chat"] as? String ?? "", in: account.id)
             return result
+        },
+        AgentCommand(name: "wait", summary: "Wait until a new WhatsApp message comes in, in any account or only the one given, and say which account and chat. Quiet and the notification settings don't affect it. When the time runs out it answers arrived: false.",
+                     params: [.init(name: "account", help: "only this account's messages (default: any account)"),
+                              .init(name: "timeout", kind: .integer, help: "give up after this many seconds (default 300, at most 3600)")],
+                     example: "chatshelf wait --timeout 300 --json", readOnly: true, queued: false) { args, model in
+            let only = try args.string("account").map { _ in try account(args, model) }
+            let seconds = try args.int("timeout", default: 300)
+            guard seconds <= 3600 else { throw AgentError.usage("--timeout must be 3600 seconds or less") }
+            guard let message = await model.waitForMessage(in: only?.id, seconds: Double(seconds)) else { return ["arrived": false] }
+            return ["arrived": true, "account": model.state.book.account(message.account)?.name ?? "", "chat": message.chat,
+                    "unread": model.unreadCount(message.account)] as JSONObject
         },
         AgentCommand(name: "settings show", summary: "Show Chat Shelf's settings: Quiet, notifications, sound, appearance, whether macOS allows its notifications, and how many were held back since launch.",
                      example: "chatshelf settings show --json", readOnly: true) { _, model in
@@ -49,7 +61,14 @@ enum AgentCommands {
                               .init(name: "notifications", kind: .boolean, help: "off stops all notifications"),
                               .init(name: "sound", kind: .boolean, help: "off makes notifications silent"),
                               .init(name: "appearance", help: "automatic, light or dark")],
-                     example: "chatshelf settings set --quiet off --json") { args, model in
+                     example: "chatshelf settings set --quiet off --json", log: { args, _ in
+            var done: [String] = []
+            for (flag, name) in [("quiet", "Quiet"), ("notifications", "notifications"), ("sound", "sound")] {
+                if let on = try? args.bool(flag) { done.append("Turned \(name) \(on ? "on" : "off")") }
+            }
+            if let raw = args.string("appearance") { done.append("Set appearance to \(AppearanceChoice(rawValue: raw.lowercased())?.label ?? raw)") }
+            return done.joined(separator: ", ")
+        }) { args, model in
             let appearance = try args.string("appearance").map { raw in
                 guard let choice = AppearanceChoice(rawValue: raw.lowercased()) else {
                     throw AgentError.usage("--appearance must be automatic, light or dark, not \"\(raw)\"")
@@ -68,23 +87,25 @@ enum AgentCommands {
         },
         AgentCommand(name: "notifications test", summary: "Show a test notification on the Mac, the same way a WhatsApp message would. The first time, macOS asks John to allow Chat Shelf's notifications. Quiet and the notifications switch hold it back like any other.",
                      params: [accountParam],
-                     example: "chatshelf notifications test --json") { args, model in
+                     example: "chatshelf notifications test --json", log: { _, _ in "Showed a test notification" }) { args, model in
             let account = try account(args, model)
             let before = model.heldBack
             let notice = WebNotification(body: ["title": "Chat Shelf test", "body": "Notifications from \(account.name) work."])!
-            model.received(notice, from: account.id)
+            model.received(notice, from: account.id, kind: .notice) // not a real message: no Reply, wakes no waiting agent
             let permission = await model.notifier.permission()
             return ["shown": model.heldBack == before && permission == "allowed", "heldBack": model.heldBack != before,
                     "macPermission": permission] as JSONObject
         },
         AgentCommand(name: "account show", summary: "Show an account in the Chat Shelf window, as when John clicks it in the sidebar.",
-                     params: [accountParam], example: "chatshelf account show --account \"Surf Shop\" --json") { args, model in
+                     params: [accountParam], example: "chatshelf account show --account \"Surf Shop\" --json",
+                     log: { _, _ in "Showed the account" }) { args, model in
             let account = try account(args, model)
             model.select(account.id)
             return ["shown": account.name]
         },
         AgentCommand(name: "account reload", summary: "Reload an account's WhatsApp page. Use when it is stuck. It stays signed in.",
-                     params: [accountParam], example: "chatshelf account reload --account \"Surf Shop\" --json") { args, model in
+                     params: [accountParam], example: "chatshelf account reload --account \"Surf Shop\" --json",
+                     log: { _, _ in "Reloaded the account" }) { args, model in
             let account = try account(args, model)
             model.pages[account.id]?.reload()
             return ["reloaded": account.name]
@@ -97,6 +118,11 @@ enum AgentCommands {
         return ["quiet": state.quiet, "notifications": state.notificationsOn, "sound": state.soundOn,
                 "appearance": state.appearance.rawValue, "macPermission": await model.notifier.permission(),
                 "heldBackSinceLaunch": model.heldBack]
+    }
+
+    /// How long the CLI waits for an answer: `wait` gets its own timeout plus a margin.
+    static func answerWithin(_ command: String, _ values: [String: String]) -> Int {
+        command == "wait" ? (Int(values["timeout"] ?? "") ?? 300) + 30 : 60
     }
 
     static func short(_ id: UUID) -> String { String(id.uuidString.prefix(8)).lowercased() }

@@ -254,6 +254,9 @@ enum SelfTest {
 
         // Agent commands: read chats and type a reply without sending it, through the real socket
         await checkAgent(model, &report)
+        await checkNotificationReply(model, &report)
+        checkActivityLog(model, &report)
+        await checkFileDrop(model, &report)
 
         // Navigation stays on WhatsApp
         report.check("only WhatsApp Web stays in the window", WebAddress.staysInApp(WebAddress.whatsApp)
@@ -356,7 +359,7 @@ enum SelfTest {
         let server = AgentSocket.listen(at: path) { request in await AgentRouter.handle(request, model: model) }
         defer { close(server); unlink(path) }
         func ask(_ command: String, _ args: [String: String] = [:]) async -> JSONObject {
-            let request = JSON.data(["command": command, "args": args])
+            let request = JSON.data(["command": command, "args": args, "agent": "claude-code"])
             let reply = await Task.detached { try? AgentSocket.exchange(request, path: path) }.value ?? Data()
             return (try? JSONSerialization.jsonObject(with: reply) as? JSONObject) ?? [:]
         }
@@ -375,6 +378,8 @@ enum SelfTest {
                      && messages.first?["sender"] as? String == "Ana" && messages[1]["fromMe"] as? Bool == true
                      && messages.last?["text"] as? String == "Great, I can pick it up at 4", "\(read)")
 
+        model.setQuiet(false)
+        let postedBefore = model.notifier.posted.count
         let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "See you at 4.\nThanks!"])
         let typed = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
         let drafted = draft["result"] as? JSONObject
@@ -382,6 +387,25 @@ enum SelfTest {
                      && typed == "See you at 4. Thanks!", "\(draft) typed \(typed ?? "nil")")
         let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other"])
         report.check("agent never overwrites text already in the box", (again["error"] as? JSONObject)?["code"] as? String == "busy", "\(again)")
+        let agentNotice = model.notifier.posted.last
+        report.check("an agent's reply gives one notification naming the agent, chat and account",
+                     model.notifier.posted.count == postedBefore + 1 && agentNotice?.notice.title == "Claude typed a reply to Leo Surf"
+                     && agentNotice?.notice.body == "\(account) · check it and press Send" && agentNotice?.kind == .plain,
+                     "\(model.notifier.posted.count - postedBefore) \(agentNotice?.notice.title ?? "")")
+        let activity = model.activity.prefix(3).map { "\($0.agent)|\($0.what)|\($0.account)" }
+        report.check("Agent Activity lists what the agent did, newest first", activity == [
+            "Claude|Typed a reply in Leo Surf · waiting for you to press Send|\(account)",
+            "Claude|Read the chat with Ana|\(account)", "Claude|Listed unread chats|\(account)",
+        ] && model.file.loadActivity() == model.activity, "\(activity)")
+        // During Quiet the agent's notification is held back like any other.
+        let webView = model.pages[model.accounts[0].id]?.webView
+        _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
+        model.setQuiet(true)
+        let heldBefore = model.heldBack, postedQuiet = model.notifier.posted.count
+        let quietDraft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Later"])
+        report.check("an agent's reply notification waits during Quiet", (quietDraft["result"] as? JSONObject)?["drafted"] as? Bool == true
+                     && model.heldBack == heldBefore + 1 && model.notifier.posted.count == postedQuiet, "\(quietDraft)")
+        model.setQuiet(false)
 
         let partial = await ask("reply draft", ["account": account, "chat": "Leo", "text": "Hi"])
         report.check("agent never picks a chat by part of its name", (partial["error"] as? JSONObject)?["code"] as? String == "not_found", "\(partial)")
@@ -405,6 +429,99 @@ enum SelfTest {
                      refused.allSatisfy { ($0["error"] as? JSONObject)?["message"] as? String == "Agent access is turned off in Chat Shelf." }, "\(refused)")
         model.setAgentAccess(true)
         report.check("there is no command that sends",!AgentCommands.all.contains { $0.name.contains("send") })
+
+        // Waiting for a new message: answers when one comes in, even during Quiet, without holding up other agents.
+        model.setQuiet(true)
+        async let waited = ask("wait", ["timeout": "10"])
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        let started = Date()
+        let meanwhile = await ask("status")
+        let notBlocked = meanwhile["ok"] as? Bool == true && Date().timeIntervalSince(started) < 2
+        _ = try? await model.pages[model.accounts[1].id]?.webView.evaluateJavaScript("chatShelfTest.notify('Ana', 'Still there?')")
+        let arrived = (await waited)["result"] as? JSONObject ?? [:]
+        report.check("wait answers with the account and chat of a new message, even during Quiet, and doesn't block others",
+                     arrived["arrived"] as? Bool == true && arrived["account"] as? String == model.accounts[1].name
+                     && arrived["chat"] as? String == "Ana" && notBlocked, "\(arrived) notBlocked \(notBlocked)")
+        model.setQuiet(false)
+        let timer = Date()
+        async let onlyFirst = ask("wait", ["timeout": "2", "account": account])
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        _ = try? await model.pages[model.accounts[1].id]?.webView.evaluateJavaScript("chatShelfTest.notify('Ana', 'Other account')")
+        let timedOut = await onlyFirst
+        let elapsed = Date().timeIntervalSince(timer)
+        report.check("wait for one account ignores others and ends cleanly at its timeout",
+                     timedOut["ok"] as? Bool == true && (timedOut["result"] as? JSONObject)?["arrived"] as? Bool == false
+                     && elapsed >= 2 && elapsed < 5, "\(timedOut) \(elapsed)")
+    }
+
+    /// Reply from a notification: typed into that chat's box (never sent), refused when the box already has text.
+    static func checkNotificationReply(_ model: ShelfModel, _ report: inout Report) async {
+        let id = model.accounts[1].id
+        let marked = model.notifier.posted.first { $0.kind == .message } != nil && Notifier.replyAction.title == "Reply"
+            && !model.notifier.posted.contains { $0.kind == .message && $0.notice.tag == "signed-out" }
+        let typed = await model.replyFromNotification("Yes, it's yours.\nSaturday 9am", chat: "Ana", in: id)
+        let box = try? await model.pages[id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
+        report.check("a reply from a notification goes into that chat's box and shows that account", marked && typed
+                     && box == "Yes, it's yours. Saturday 9am" && model.state.book.selectedID == id, "\(typed) \(box ?? "nil")")
+        let postedBefore = model.notifier.posted.count
+        let again = await model.replyFromNotification("Other", chat: "Ana", in: id)
+        let kept = try? await model.pages[id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
+        report.check("a reply from a notification never replaces text already in the box, and says so", !again
+                     && kept == "Yes, it's yours. Saturday 9am" && model.notifier.posted.count == postedBefore + 1
+                     && model.notifier.posted.last?.notice.title == "Your reply wasn't typed into Ana", "\(again) \(kept ?? "nil")")
+    }
+
+    /// Agent Activity keeps 7 days, newest first, in the test run's own folder.
+    static func checkActivityLog(_ model: ShelfModel, _ report: inout Report) {
+        let now = Date()
+        model.logActivity(agent: "Audrey", what: "Old", account: "All accounts", at: now.addingTimeInterval(-8 * 24 * 3600))
+        model.logActivity(agent: "Audrey", what: "Turned Quiet off", account: "All accounts", at: now.addingTimeInterval(-3600))
+        let saved = model.file.loadActivity()
+        report.check("Agent Activity drops entries older than 7 days and stays newest first, in the test's own file",
+                     !model.activity.contains { $0.what == "Old" } && saved == model.activity
+                     && model.activity.map(\.time) == model.activity.map(\.time).sorted(by: >)
+                     && model.file.activityURL.path.hasPrefix(model.file.directory.path)
+                     && model.file.directory != ShelfFile.standard().directory
+                     && ActivityLog.agentName("claude-code") == "Claude" && ActivityLog.agentName(nil) == "Agent"
+                     && ActivityLog.agentName("audrey") == "Audrey", "\(model.activity.map(\.what))")
+    }
+
+    /// A file dragged in from Finder reaches the page (WebKit's own drop handling), with its contents readable.
+    static func checkFileDrop(_ model: ShelfModel, _ report: inout Report) async {
+        guard let account = model.selected, let webView = model.pages[account.id]?.webView else { return report.check("file drop", false) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shelf-drop-\(UUID().uuidString.prefix(6)).txt")
+        try? "dropped hello".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let window = ShelfWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.allowsOffscreen = true
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        window.contentView = holder
+        webView.removeFromSuperview()
+        webView.frame = holder.bounds
+        webView.isHidden = false
+        holder.addSubview(webView)
+        window.orderFrontRegardless()
+        let drag = FakeDrag(file: file, window: window, at: NSPoint(x: 300, y: 200))
+        _ = webView.draggingEntered(drag)
+        for _ in 0..<5 {
+            _ = webView.draggingUpdated(drag)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let accepted = webView.prepareForDragOperation(drag) && webView.performDragOperation(drag)
+        webView.concludeDragOperation(drag)
+        var text = ""
+        for _ in 0..<40 where text != "dropped hello" {
+            text = (try? await webView.evaluateJavaScript("chatShelfTest.droppedText") as? String) ?? ""
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let name = (try? await webView.evaluateJavaScript("chatShelfTest.dropped") as? String) ?? ""
+        report.check("a file dragged in from Finder reaches the page and can be read", accepted && name == file.lastPathComponent
+                     && text == "dropped hello", "accepted \(accepted) name \(name) text \(text)")
+        window.orderOut(nil)
+        webView.removeFromSuperview()
+        window.contentView = nil
     }
 
     /// Makes fresh pages for every account (so fake counts apply) and waits for them to load.
@@ -428,4 +545,37 @@ enum SelfTest {
         }
         return condition()
     }
+}
+
+/// A Finder drag of one file, on a private pasteboard, for the drop self-test.
+final class FakeDrag: NSObject, NSDraggingInfo {
+    private let pasteboard = NSPasteboard(name: NSPasteboard.Name("ChatShelfSelfTestDrag-\(UUID().uuidString)"))
+    private let window: NSWindow
+    private let point: NSPoint
+
+    init(file: URL, window: NSWindow, at point: NSPoint) {
+        self.window = window
+        self.point = point
+        pasteboard.clearContents()
+        pasteboard.writeObjects([file as NSURL])
+    }
+
+    deinit { pasteboard.releaseGlobally() }
+
+    var draggingDestinationWindow: NSWindow? { window }
+    var draggingSourceOperationMask: NSDragOperation { [.copy, .generic] }
+    var draggingLocation: NSPoint { point }
+    var draggedImageLocation: NSPoint { point }
+    var draggedImage: NSImage? { nil }
+    var draggingPasteboard: NSPasteboard { pasteboard }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass],
+                                searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
 }
