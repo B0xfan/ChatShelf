@@ -10,7 +10,7 @@ struct AddAccountSheet: View {
     init(model: ShelfModel) { self.model = model }
 
     var body: some View {
-        SheetFrame(title: "Add an account", action: "Add", canAct: canAdd, cancel: close, act: add) {
+        SheetFrame(title: "Add Account", action: "Add", canAct: canAdd, cancel: close, act: add) {
             FieldLabel("WhatsApp")
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 9)
@@ -82,7 +82,7 @@ struct RenameSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: "Rename account", action: "Save", canAct: canSave, cancel: close, act: save) {
+        SheetFrame(title: "Rename Account", action: "Save", canAct: canSave, cancel: close, act: save) {
             FieldLabel("Name on the sidebar")
             TextField(account.name, text: $name)
                 .textFieldStyle(.roundedBorder)
@@ -133,13 +133,13 @@ struct SheetFrame<Content: View>: View {
                 }
                 .font(.system(size: 13, weight: .medium))
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 20)
             .frame(height: 52)
             .background(Theme.sheetBar)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.headerLine).frame(height: 1) }
 
             VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 22)
         }
@@ -182,7 +182,7 @@ struct QuietButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(on ? "Quiet is on: no notifications. Click to turn it off." : "Turn on Quiet to hold back all notifications")
+        .help(on ? "Quiet is on: no notifications. Click to turn it off. (⇧⌘D)" : "Turn on Quiet to hold back all notifications (⇧⌘D)")
         .accessibilityLabel("Quiet")
         .accessibilityValue(on ? "On" : "Off")
     }

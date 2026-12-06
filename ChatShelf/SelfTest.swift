@@ -191,6 +191,28 @@ enum SelfTest {
             report.check("a link sent to the browser is not a failed load", model.failedLoads.isEmpty && page.loads == loadsBefore)
         }
 
+        // A download link saves the file (to a throwaway folder in test runs), and a second one never overwrites the first
+        if let page = model.pages[ids[0]] {
+            let click = "var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['hello'], {type: 'text/plain'}));"
+                + " a.download = 'shelf-test.txt'; document.body.appendChild(a); a.click(); 0"
+            try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("ChatShelf-downloads"))
+            for _ in 0..<2 {
+                let before = page.savedDownloads.count
+                _ = try? await page.webView.evaluateJavaScript(click)
+                _ = await waitUntil { page.savedDownloads.count > before
+                    && (try? String(contentsOf: page.savedDownloads[before], encoding: .utf8)) == "hello" }
+            }
+            let names = page.savedDownloads.map(\.lastPathComponent)
+            report.check("a download link saves the file without overwriting", names == ["shelf-test.txt", "shelf-test 2.txt"]
+                         && page.savedDownloads.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == "hello" }, "\(names)")
+            if let folder = page.savedDownloads.first?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: folder) }
+            let folder = URL(fileURLWithPath: "/tmp/shelf-check", isDirectory: true)
+            report.check("a download name can't leave the folder or hide itself",
+                         AccountPage.freeFile(named: "../../evil.txt", in: folder).path == "/tmp/shelf-check/evil.txt"
+                         && AccountPage.freeFile(named: ".profile", in: folder).lastPathComponent == "Download.profile"
+                         && AccountPage.freeFile(named: "", in: folder).lastPathComponent == "Download")
+        }
+
         // Remove deletes only that account's store
         let rentals = model.state.book.account(ids[3])
         await model.remove(ids[3])

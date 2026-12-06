@@ -4,7 +4,7 @@ import WebKit
 
 /// One account's WhatsApp Web page, in its own WebKit data store.
 @MainActor
-final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     let accountID: UUID
     let dataStoreID: UUID
     let webView: WKWebView
@@ -13,6 +13,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private var titleWatch: AnyCancellable?
     /// Pages finished loading, counted for the self-test.
     private(set) var loads = 0
+    /// Where each download was saved, for the self-test.
+    private(set) var savedDownloads: [URL] = []
+    private var lastCrash: Date?
     private var fakeName: String
     private var fakeUnread: Int
 
@@ -80,6 +83,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     // MARK: Navigation: WhatsApp stays in the window, other links open in the browser
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if action.shouldPerformDownload { return .download }
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
         if !mainFrame { return .allow }
@@ -90,6 +94,11 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             NSWorkspace.shared.open(url)
         }
         return .cancel
+    }
+
+    /// Anything the page can't show (a document, a zip) is saved instead.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        response.canShowMIMEType ? .allow : .download
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -119,8 +128,14 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.load(URLRequest(url: FakePage.baseURL.appendingPathComponent("unreachable")))
     }
 
+    /// The page's process crashed: load it again once; if it crashes again within a minute, show Try Again instead of looping.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.reload()
+        defer { lastCrash = Date() }
+        if let lastCrash, Date().timeIntervalSince(lastCrash) < 60 {
+            model?.pageLoaded(accountID, failed: true)
+        } else {
+            reload()
+        }
     }
 
     // MARK: Links that ask for a new window open in the browser
@@ -131,6 +146,55 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             NSWorkspace.shared.open(url)
         }
         return nil
+    }
+
+    // MARK: Files: the paperclip opens a file picker, and downloads go to the Downloads folder
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        guard mode == .real else { return nil }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        let response = if let window = webView.window { await panel.beginSheetModal(for: window) } else { panel.runModal() }
+        return response == .OK ? panel.urls : nil
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
+        let folder = mode == .real
+            ? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            : FileManager.default.temporaryDirectory.appendingPathComponent("ChatShelf-downloads", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = Self.freeFile(named: suggestedFilename, in: folder, taken: savedDownloads)
+        savedDownloads.append(url)
+        return url
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        NSLog("Chat Shelf: a download failed: %@", error.localizedDescription)
+    }
+
+    /// A name the page suggests, kept inside the folder, with " 2", " 3" added so nothing is overwritten.
+    static func freeFile(named suggested: String, in folder: URL, taken: [URL] = []) -> URL {
+        let name = (suggested as NSString).lastPathComponent
+        let safe = name.isEmpty || name.hasPrefix(".") ? "Download" + name : name
+        let base = (safe as NSString).deletingPathExtension, ext = (safe as NSString).pathExtension
+        var url = folder.appendingPathComponent(safe)
+        var number = 2
+        // Also skip names handed to downloads still in progress, which have no file yet.
+        while FileManager.default.fileExists(atPath: url.path) || taken.contains(url) {
+            url = folder.appendingPathComponent(ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)")
+            number += 1
+        }
+        return url
     }
 
     // MARK: Camera and microphone, for voice and video notes, asked only when WhatsApp needs them

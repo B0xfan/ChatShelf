@@ -33,12 +33,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.threadIdentifier = account.id.uuidString
         content.userInfo = ["account": account.id.uuidString]
         if sound { content.sound = .default }
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        // WhatsApp tags each alert with its chat, so a newer alert for the same chat replaces the older one.
+        let id = notice.tag.isEmpty ? UUID().uuidString : "\(account.id.uuidString)-\(notice.tag)"
+        let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         Task {
             let center = UNUserNotificationCenter.current()
             let settings = await center.notificationSettings()
             if settings.authorizationStatus == .notDetermined {
-                guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
+                guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
             } else if settings.authorizationStatus == .denied {
                 return
             }

@@ -47,14 +47,17 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical) {
                 VStack(spacing: 8) {
                     ForEach(model.accounts) { account in
-                        AccountTile(account: account, unread: model.unreadCount(account.id),
-                                    selected: model.state.book.selectedID == account.id)
-                            .contentShape(Rectangle())
-                            .onTapGesture { model.select(account.id) }
-                            .contextMenu { AccountMenu(model: model, account: account) }
+                        Button { model.select(account.id) } label: {
+                            AccountTile(account: account, unread: model.unreadCount(account.id),
+                                        selected: model.state.book.selectedID == account.id)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(account.name)
+                        .contextMenu { AccountMenu(model: model, account: account) }
                     }
                 }
                 .padding(.top, 12)
@@ -69,7 +72,7 @@ struct SidebarView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.tileBorder))
             }
             .buttonStyle(.plain)
-            .help("Add account")
+            .help("Add a WhatsApp account (⌘N)")
             .accessibilityLabel("Add account")
             .padding(.top, 8)
             .padding(.bottom, 14)
@@ -112,7 +115,7 @@ struct AccountTile: View {
                 .lineLimit(2)
                 .frame(maxWidth: 88)
             Text(account.kind.label)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Theme.kindText(account.kind))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
@@ -153,7 +156,7 @@ struct AccountMenu: View {
         } else {
             Button("Mark as Personal") { model.setKind(account.id, to: .personal) }
         }
-        Button("Reload") { model.pages[account.id]?.reload() }
+        Button("Reload Account") { model.pages[account.id]?.reload() }
         Divider()
         Button("Remove…") { model.removing = account }
     }
@@ -231,15 +234,14 @@ struct ShelfMessage: View {
             ChatArt()
                 .padding(.bottom, 10)
             Text(title)
-                .font(.system(size: 18, weight: .semibold))
-                .kerning(-0.3)
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
                 .padding(.bottom, 8)
             Text(text)
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
-                .frame(width: 420)
+                .frame(maxWidth: 480)
                 .padding(.bottom, 16)
             Button(button, action: action)
                 .controlSize(.large)

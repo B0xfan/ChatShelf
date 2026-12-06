@@ -50,7 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         // One copy only: two would share the same logins and fight over the agent door.
         let me = NSRunningApplication.current
         if let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-            .first(where: { $0 != me }) {
+            // Only a copy with a window counts: a running self-test or unit-test copy has none.
+            .first(where: { $0 != me && $0.activationPolicy == .regular }) {
             other.activate()
             exit(0)
         }

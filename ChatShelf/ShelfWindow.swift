@@ -47,7 +47,7 @@ final class ShelfWindow: NSWindow {
             return item
         case quietItem:
             let item = NSToolbarItem(itemIdentifier: id)
-            let host = NSHostingView(rootView: QuietButton(model: model))
+            let host = NSHostingView(rootView: QuietButton(model: model).padding(.trailing, 8))
             host.frame.size = host.fittingSize
             item.view = host
             item.label = "Quiet"
