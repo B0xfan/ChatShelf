@@ -43,3 +43,9 @@
 - John's 13:37 screenshots: once signed in, WhatsApp's page still shows two cut-off columns. He called it a mess and wants mockups of every screen before any more work. Guide: the WhatsApp iPhone app.
 - New page "New: like the WhatsApp app" in the same Workbench canvas, 9 screens: one-column chat list, full-screen open chat with back button, accounts as a bottom bar, ••• left, Quiet and New chat right. The first version stays on its own page.
 - Waiting for John's OK. No code changes until then. Not proven: whether WhatsApp's web page can be rearranged to one column on the phone.
+
+## Status 2026-12-06 14:20 CST
+- WhatsApp-style screens built (commits 5e03930, de1d5aa), both reviews run and fixed. Cloud run 47695962559 passed: Mac 47 tests, iPhone self-test 0 failed. Installed on John's iPhone; login store 23922b84 kept.
+- Not proven yet (needs John's real WhatsApp on the phone): that the page becomes one column, and that Back closes the chat.
+- Open for John: WhatsApp's own Status, Channels, Communities, Settings, Starred, Select chats and Log out sat in the top bar that is now hidden; Chat Shelf's menu does not have them yet.
+- Nit, not done: past about 6 accounts the bottom bar's slots get narrow.
