@@ -130,9 +130,11 @@ enum PhoneSelfTest {
         check("the open chat replaces the list",
               await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
         // A GIF as WhatsApp sizes it: a 330-wide box 62 in from the left (measured on John's phone).
-        await js(model.pages[shop.id], "document.querySelector('#main .log').insertAdjacentHTML('beforeend', '<div id=cs-gif style=\\'margin-left:62px;width:336px\\'><div style=\\'width:330px\\'><img style=\\'width:330px;height:192px;display:block\\'></div></div>')")
+        await js(model.pages[shop.id], "document.querySelector('#main .log').insertAdjacentHTML('beforeend', '<div id=cs-gif style=\\'margin-left:62px;width:336px\\'><div style=\\'width:330px\\'><img style=\\'width:330px;height:192px;display:block\\'></div></div><div id=cs-gif2 style=\\'margin-left:62px;width:336px\\'><div style=\\'width:330px;height:192px\\'><img></div></div>')")
         check("a GIF in an open chat fits the screen", await pageBecomes("document.querySelector('#cs-gif img').getBoundingClientRect().right <= innerWidth + 1"))
-        await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
+        // As on John's phone: the GIF's boxes are computer size while the picture inside has no size yet.
+        check("a GIF still loading fits the screen", await pageBecomes("document.querySelector('#cs-gif2 > div').getBoundingClientRect().right <= innerWidth + 1"))
+        await js(model.pages[shop.id], "document.getElementById('cs-gif').remove(); document.getElementById('cs-gif2').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
         // Checked again after the moment in which a tap's late reopen could have fired.

@@ -260,7 +260,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           const box = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
             const name = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '')
               + [...e.attributes].filter(a => a.name.startsWith('data-cs')).map(a => '{' + a.name.slice(8) + '}').join('');
-            return [name, 'x' + Math.round(r.left), 'w' + Math.round(r.width), 'h' + Math.round(r.height), s.display, 'width:' + s.width, 'min:' + s.minWidth, 'max:' + s.maxWidth, 'font:' + s.fontSize].join(' '); };
+            return [name, 'x' + Math.round(r.left), 'w' + Math.round(r.width), 'h' + Math.round(r.height), s.display, 'width:' + s.width, 'min:' + s.minWidth, 'max:' + s.maxWidth, 'font:' + s.fontSize, 'pad:' + s.paddingLeft + '/' + s.paddingRight, 'mar:' + s.marginLeft + '/' + s.marginRight,
+              s.visibility !== 'visible' ? s.visibility : '', s.opacity !== '1' ? 'op:' + s.opacity : ''].join(' '); };
+          const main = document.getElementById('main');
+          const under = (top, depth) => !top || depth < 0 ? [] : [...top.children].flatMap(c => [' '.repeat(5 - depth) + box(c) + ' text:' + (c.children.length ? '' : c.textContent.length)].concat(under(c, depth - 1)));
+          const media = main ? [...main.querySelectorAll('img, video, canvas')].filter(m => m.getBoundingClientRect().width > 60 || m.tagName !== 'IMG').slice(-6).map(m =>
+            [box(m), 'src:' + (m.currentSrc || m.src || '').split(':')[0], 'natural:' + (m.naturalWidth ?? m.videoWidth ?? m.width), 'ready:' + (m.complete ?? m.readyState),
+             m.tagName === 'VIDEO' ? 'paused:' + m.paused + ' net:' + m.networkState + ' err:' + (m.error && m.error.code) + ' auto:' + m.autoplay + ' muted:' + m.muted + ' inline:' + m.playsInline : '',
+             'bg:' + [m.parentElement, m.parentElement && m.parentElement.parentElement].map(a => a ? getComputedStyle(a).backgroundImage.slice(0, 8) : '').join(',')].join(' ')) : [];
+          const rowOf = (sel) => { const out = []; for (let n = main && main.querySelector(sel); n && n !== main; n = n.parentElement) out.push(box(n)); return out; };
           const side = document.getElementById('main') || document.getElementById('pane-side');
           const chain = [];
           for (let n = side; n && n.parentElement; n = n.parentElement)
@@ -270,7 +278,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           return JSON.stringify({ innerWidth, screen: screen.width, scale: visualViewport ? visualViewport.scale : null,
             pageWidth: document.documentElement.scrollWidth, viewport: [...document.querySelectorAll('meta[name=viewport]')].map(m => m.content),
             classes: document.documentElement.className, platform: navigator.platform, signedIn: !!side,
-            nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain }, null, 1);
+            nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain,
+            header: under(main && main.querySelector('header'), 4), media, rowOut: rowOf('.message-out .copyable-text'), rowIn: rowOf('.message-in .copyable-text') }, null, 1);
         })()
         """#
         return (try? await webView.evaluateJavaScript(script)) as? String ?? "no report"
@@ -383,11 +392,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           return;
         }
         // Photos, GIFs and videos are sized for a computer (330 wide) and ran off the right side: each box too wide gets the room left on screen.
-        for (const media of main ? main.querySelectorAll('img:not([data-cs-fit]), video:not([data-cs-fit])') : []) {
-          for (let n = media, r; n && n !== main && (r = n.getBoundingClientRect()).right > innerWidth + 1; n = n.parentElement) {
+        // Every box around it is checked: on the phone the GIF's boxes ran off while the picture inside had no size yet.
+        for (const media of main ? main.querySelectorAll('img:not([data-cs-seen]), video:not([data-cs-seen])') : []) {
+          for (let n = media; n && n !== main; n = n.parentElement) {
+            const r = n.getBoundingClientRect();
+            if (r.right <= innerWidth + 1) continue;
             n.setAttribute('data-cs-fit', '');
             n.style.setProperty('max-width', Math.max(0, innerWidth - r.left - 8) + 'px', 'important');
           }
+          if (media.getBoundingClientRect().width > 0) media.setAttribute('data-cs-seen', '');   // checked again until it has a size
         }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
