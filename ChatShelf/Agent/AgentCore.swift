@@ -82,18 +82,23 @@ struct AgentError: Error {
 /// Runs one request from the socket inside the app.
 @MainActor
 enum AgentRouter {
-    private static var queue: Task<Data, Never>?
+    private static var queue: Task<Void, Never>?
 
     /// Runs requests one at a time, so two agents can't click different chats in the same page at once.
     static func handle(_ request: Data, model: ShelfModel) async -> Data {
         let name = (try? JSONSerialization.jsonObject(with: request) as? JSONObject)?["command"] as? String
         if AgentCommands.all.first(where: { $0.name == name })?.queued == false { return await run(request, model: model) }
+        return await oneAtATime { await run(request, model: model) }
+    }
+
+    /// The same line agents wait in. A reply from a notification joins it too.
+    static func oneAtATime<T: Sendable>(_ work: @escaping @MainActor () async -> T) async -> T {
         let previous = queue
         let task = Task { @MainActor in
-            _ = await previous?.value
-            return await run(request, model: model)
+            await previous?.value
+            return await work()
         }
-        queue = task
+        queue = Task { _ = await task.value }
         return await task.value
     }
 

@@ -93,7 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             MainActor.assumeIsolated {
                 self?.showWindow()
                 // After a reply from a notification, typing goes to the page, so one Return sends it.
-                if let page { self?.window.makeFirstResponder(page) }
+                // Not while chats are hidden: a stray Return mustn't send into a chat nobody can see.
+                if let page { self?.window.makeFirstResponder(self?.model.chatsHidden == true ? nil : page) }
             }
         }
     }

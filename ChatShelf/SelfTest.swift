@@ -277,8 +277,9 @@ enum SelfTest {
         _ = try? await webView.evaluateJavaScript("chatShelfTest.signOut()")
         let out = await waitUntil { model.signedOut.contains(id) }
         let notice = model.notifier.posted.last
-        report.check("a signed-out account is flagged with one notification, even during Quiet", out && model.notifier.posted.count == before + 1
-                     && notice?.notice.title == "Home is signed out of WhatsApp" && notice?.accountID == id, "\(model.notifier.posted.count - before)")
+        report.check("a signed-out account is flagged with one notification, even during Quiet (silently)", out && model.notifier.posted.count == before + 1
+                     && notice?.notice.title == "Home is signed out of WhatsApp" && notice?.accountID == id && notice?.sound == false,
+                     "\(model.notifier.posted.count - before) sound \(notice?.sound ?? true)")
         var agentCode = ""
         do { _ = try await ChatReader.run("list", on: webView) } catch let error as AgentError { agentCode = error.code } catch {}
         report.check("the agent sees the same signed-out screen", agentCode == "signed_out", agentCode)
@@ -346,6 +347,20 @@ enum SelfTest {
         model.setShortcut(nil)
         model.setAgentAccess(true)
 
+        // The shortcut from anywhere needs ⌘ or ⌃ and can't be a Mac standard or one of Chat Shelf's own menu shortcuts.
+        let appMenu = NSMenu(), sub = NSMenu()
+        appMenu.addItem(withTitle: "Chat Shelf", action: nil, keyEquivalent: "").submenu = sub
+        sub.addItem(NSMenuItem(title: "Quiet", action: nil, keyEquivalent: "D"))
+        func problem(_ modifiers: UInt, _ key: String) -> String? {
+            ShortcutRecorder.problem(with: KeyShortcut(keyCode: 0, modifiers: modifiers, key: key), menu: appMenu)
+        }
+        let (cmd, opt, ctrl, shift) = (KeyShortcut.command, KeyShortcut.option, KeyShortcut.control, KeyShortcut.shift)
+        report.check("the shortcut recorder refuses typing keys, Mac standards and Chat Shelf's own menu shortcuts",
+                     problem(opt, "w") != nil && problem(shift | opt, "w") != nil && problem(0, "w") != nil
+                     && problem(cmd, "c") != nil && problem(cmd, "⇥") != nil && problem(cmd, "Space") != nil
+                     && problem(shift | cmd, "D")?.contains("Quiet") == true && problem(ctrl | opt, "w") == nil && problem(shift | cmd, "c") == nil,
+                     "\(problem(shift | cmd, "D") ?? "nil")")
+
         let menu = MenuBarIcon.items(model)
         report.check("the menu bar menu lists accounts with counts, then Quiet and Open Chat Shelf",
                      menu.map(\.title) == model.accounts.map(\.name) + ["", "Quiet", "Open Chat Shelf"]
@@ -395,7 +410,7 @@ enum SelfTest {
         let activity = model.activity.prefix(3).map { "\($0.agent)|\($0.what)|\($0.account)" }
         report.check("Agent Activity lists what the agent did, newest first", activity == [
             "Claude|Typed a reply in Leo Surf · waiting for you to press Send|\(account)",
-            "Claude|Read the chat with Ana|\(account)", "Claude|Listed unread chats|\(account)",
+            "Claude|Read the chat with Ana|\(account)", "Claude|Listed chats|\(account)",
         ] && model.file.loadActivity() == model.activity, "\(activity)")
         // During Quiet the agent's notification is held back like any other.
         let webView = model.pages[model.accounts[0].id]?.webView
@@ -452,6 +467,16 @@ enum SelfTest {
         report.check("wait for one account ignores others and ends cleanly at its timeout",
                      timedOut["ok"] as? Bool == true && (timedOut["result"] as? JSONObject)?["arrived"] as? Bool == false
                      && elapsed >= 2 && elapsed < 5, "\(timedOut) \(elapsed)")
+        let cutAt = Date()
+        async let cut = ask("wait", ["timeout": "20"])
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        model.setAgentAccess(false)
+        let cutReply = await cut
+        let cutAfter = Date().timeIntervalSince(cutAt)
+        model.setAgentAccess(true)
+        report.check("turning agent access off ends a waiting agent's wait with the plain message",
+                     (cutReply["error"] as? JSONObject)?["message"] as? String == "Agent access is turned off in Chat Shelf." && cutAfter < 3,
+                     "\(cutReply) \(cutAfter)")
     }
 
     /// Reply from a notification: typed into that chat's box (never sent), refused when the box already has text.
@@ -459,16 +484,35 @@ enum SelfTest {
         let id = model.accounts[1].id
         let marked = model.notifier.posted.first { $0.kind == .message } != nil && Notifier.replyAction.title == "Reply"
             && !model.notifier.posted.contains { $0.kind == .message && $0.notice.tag == "signed-out" }
+        // An agent's request already in line finishes before the reply is typed.
+        let agentFirst = Task { await AgentRouter.oneAtATime { () async -> Date in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            return Date()
+        } }
+        await Task.yield()
         let typed = await model.replyFromNotification("Yes, it's yours.\nSaturday 9am", chat: "Ana", in: id)
+        let typedAt = Date(), agentDone = await agentFirst.value
         let box = try? await model.pages[id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a reply from a notification goes into that chat's box and shows that account", marked && typed
                      && box == "Yes, it's yours. Saturday 9am" && model.state.book.selectedID == id, "\(typed) \(box ?? "nil")")
+        report.check("a reply from a notification waits its turn behind agents", typedAt > agentDone, "\(typedAt) \(agentDone)")
         let postedBefore = model.notifier.posted.count
         let again = await model.replyFromNotification("Other", chat: "Ana", in: id)
         let kept = try? await model.pages[id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a reply from a notification never replaces text already in the box, and says so", !again
                      && kept == "Yes, it's yours. Saturday 9am" && model.notifier.posted.count == postedBefore + 1
                      && model.notifier.posted.last?.notice.title == "Your reply wasn't typed into Ana", "\(again) \(kept ?? "nil")")
+        // A page still loading gets time: the reply is typed once the chat list shows.
+        let webView = model.pages[id]?.webView
+        _ = try? await webView?.evaluateJavaScript("""
+            document.querySelector('#main footer [contenteditable]').textContent = ''; document.getElementById('pane-side').id = 'pane-side-hidden'; 0
+            """)
+        async let late = model.replyFromNotification("Later", chat: "Ana", in: id)
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        _ = try? await webView?.evaluateJavaScript("chatShelfTest.signIn()")
+        let lateTyped = await late
+        let lateBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
+        report.check("a reply from a notification waits for a page that is still loading", lateTyped && lateBox == "Later", "\(lateTyped) \(lateBox ?? "nil")")
     }
 
     /// Agent Activity keeps 7 days, newest first, in the test run's own folder.
@@ -484,6 +528,10 @@ enum SelfTest {
                      && model.file.directory != ShelfFile.standard().directory
                      && ActivityLog.agentName("claude-code") == "Claude" && ActivityLog.agentName(nil) == "Agent"
                      && ActivityLog.agentName("audrey") == "Audrey", "\(model.activity.map(\.what))")
+        let many = (0..<1005).map { ActivityEntry(time: now.addingTimeInterval(Double(-$0)), agent: "Audrey", what: "\($0)", account: "") }
+        let capped = ActivityLog.pruned(many.shuffled(), now: now)
+        report.check("Agent Activity keeps only the newest 1,000 entries", capped.count == 1000 && capped.first?.what == "0"
+                     && capped.last?.what == "999", "\(capped.count)")
     }
 
     /// A file dragged in from Finder reaches the page (WebKit's own drop handling), with its contents readable.

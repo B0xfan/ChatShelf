@@ -7,6 +7,10 @@ import Foundation
 enum AgentMCP {
     /// The client's own name from `initialize` ("claude-code"), shown in Agent Activity.
     private static var client: String?
+    /// Answers from several threads must not mix on stdout.
+    private static let output = NSLock()
+    /// Calls still running, so their answers go out before the server ends.
+    private static let calls = DispatchGroup()
 
     static func serve() {
         while let line = readLine(strippingNewline: true) {
@@ -16,6 +20,15 @@ enum AgentMCP {
             guard let id = message["id"] else { continue }
             let method = message["method"] as? String ?? ""
             let params = message["params"] as? JSONObject ?? [:]
+            if method == "tools/call" {
+                // Each call on its own thread, so a long `wait` doesn't hold up pings and other calls.
+                calls.enter()
+                Thread.detachNewThread {
+                    answer(["jsonrpc": "2.0", "id": id, "result": call(params)])
+                    calls.leave()
+                }
+                continue
+            }
             var reply: JSONObject = ["jsonrpc": "2.0", "id": id]
             switch method {
             case "initialize":
@@ -30,14 +43,19 @@ enum AgentMCP {
                 reply["result"] = [:] as JSONObject
             case "tools/list":
                 reply["result"] = ["tools": AgentCommands.all.map(tool)]
-            case "tools/call":
-                reply["result"] = call(params)
             default:
                 reply["error"] = ["code": -32601, "message": "unknown method \(method)"] as JSONObject
             }
-            print(JSON.string(reply))
-            fflush(stdout)
+            answer(reply)
         }
+        calls.wait()
+    }
+
+    private static func answer(_ reply: JSONObject) {
+        output.lock()
+        defer { output.unlock() }
+        print(JSON.string(reply))
+        fflush(stdout)
     }
 
     private static func tool(_ command: AgentCommand) -> JSONObject {

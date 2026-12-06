@@ -16,7 +16,7 @@ enum AgentCommands {
         AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts and the last message.",
                      params: [accountParam, .init(name: "limit", kind: .integer, help: "at most this many chats (default 30)")],
                      example: "chatshelf chats list --account \"Surf Shop\" --json", readOnly: true,
-                     log: { _, _ in "Listed unread chats" }) { args, model in
+                     log: { _, _ in "Listed chats" }) { args, model in
             var result = try await ChatReader.run("list", on: page(args, model).webView, limit: args.int("limit", default: 30))
             result["ok"] = nil
             return result
@@ -41,14 +41,16 @@ enum AgentCommands {
             model.agentTyped(args.agent, chat: result["chat"] as? String ?? "", in: account.id)
             return result
         },
-        AgentCommand(name: "wait", summary: "Wait until a new WhatsApp message comes in, in any account or only the one given, and say which account and chat. Quiet and the notification settings don't affect it. When the time runs out it answers arrived: false.",
+        AgentCommand(name: "wait", summary: "Wait until a new WhatsApp message comes in, in any account or only the one given, and say which account and chat. Quiet and the notification settings don't affect it. When the time runs out it answers arrived: false. After it answers, run chats list to catch anything else unread.",
                      params: [.init(name: "account", help: "only this account's messages (default: any account)"),
                               .init(name: "timeout", kind: .integer, help: "give up after this many seconds (default 300, at most 3600)")],
                      example: "chatshelf wait --timeout 300 --json", readOnly: true, queued: false) { args, model in
             let only = try args.string("account").map { _ in try account(args, model) }
             let seconds = try args.int("timeout", default: 300)
             guard seconds <= 3600 else { throw AgentError.usage("--timeout must be 3600 seconds or less") }
-            guard let message = await model.waitForMessage(in: only?.id, seconds: Double(seconds)) else { return ["arrived": false] }
+            let message = await model.waitForMessage(in: only?.id, seconds: Double(seconds))
+            guard model.state.agentAccess else { throw AgentError.accessOff } // turned off during the wait
+            guard let message else { return ["arrived": false] }
             return ["arrived": true, "account": model.state.book.account(message.account)?.name ?? "", "chat": message.chat,
                     "unread": model.unreadCount(message.account)] as JSONObject
         },

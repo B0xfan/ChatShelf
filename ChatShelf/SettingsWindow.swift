@@ -45,6 +45,8 @@ struct SettingsPane: View {
     @ObservedObject var model: ShelfModel
     /// Read from the Mac whenever the pane shows or the app comes forward (it can change in System Settings).
     @State private var opensAtLogin = false
+    /// Why the keys just pressed can't be the shortcut.
+    @State private var shortcutProblem: String?
 
     var body: some View {
         Form {
@@ -76,9 +78,9 @@ struct SettingsPane: View {
         }
         LabeledContent("Bring forward from anywhere:") {
             VStack(alignment: .leading, spacing: 4) {
-                ShortcutRecorder(model: model)
-                if model.shortcutTaken {
-                    Text("Another app already uses this shortcut. Try a different one.")
+                ShortcutRecorder(model: model, problem: $shortcutProblem)
+                if let warning = shortcutProblem ?? (model.shortcutTaken ? "Another app already uses this shortcut. Try a different one." : nil) {
+                    Text(warning)
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.warningText)
                 }
@@ -135,12 +137,14 @@ struct SettingsPane: View {
     }
 }
 
-/// Click, then press the key combination. Escape cancels. It needs ⌘, ⌥ or ⌃, so a plain letter
-/// never becomes a shortcut that takes over typing in every app.
+/// Click, then press the key combination. Escape cancels. It needs ⌘ or ⌃, so normal typing
+/// (letters, ⌥ and ⇧⌥ characters) never becomes a shortcut that takes over every app.
 struct ShortcutRecorder: View {
     @ObservedObject var model: ShelfModel
+    @Binding var problem: String?
     @State private var recording = false
     @State private var monitor: Any?
+    @State private var closeWatch: Any?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -156,28 +160,69 @@ struct ShortcutRecorder: View {
     }
 
     private func start() {
+        guard let window = NSApp.keyWindow else { return } // the window the button was clicked in
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === window else { return event }
             if event.keyCode == 53 { stop(); return nil } // Escape
             guard let shortcut = Self.shortcut(from: event) else { NSSound.beep(); return nil }
+            if let reason = Self.problem(with: shortcut) {
+                problem = reason
+                NSSound.beep()
+                return nil
+            }
             model.setShortcut(shortcut)
             stop()
             return nil
+        }
+        closeWatch = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { stop() }
         }
     }
 
     private func stop() {
         recording = false
+        problem = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
+        if let closeWatch { NotificationCenter.default.removeObserver(closeWatch) }
         monitor = nil
+        closeWatch = nil
     }
 
     static func shortcut(from event: NSEvent) -> KeyShortcut? {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard !modifiers.isDisjoint(with: [.command, .option, .control]) else { return nil }
         guard let key = specialKeys[event.keyCode] ?? event.charactersIgnoringModifiers?.trimmingCharacters(in: .whitespaces),
               !key.isEmpty else { return nil }
         return KeyShortcut(keyCode: event.keyCode, modifiers: modifiers.rawValue, key: key)
+    }
+
+    /// Why a shortcut can't be used, or nil when it can.
+    static func problem(with shortcut: KeyShortcut, menu: NSMenu? = NSApp.mainMenu) -> String? {
+        guard shortcut.modifiers & (KeyShortcut.command | KeyShortcut.control) != 0 else {
+            return "Include ⌘ or ⌃, so the shortcut doesn't get in the way of typing."
+        }
+        if shortcut.modifiers == KeyShortcut.command, macShortcuts.contains(shortcut.key.lowercased()) {
+            return "\(shortcut.display) is a standard Mac shortcut. Try a different one."
+        }
+        if let item = menuItem(matching: shortcut, in: menu) {
+            return "\(shortcut.display) is already \(item.title) in Chat Shelf's menus. Try a different one."
+        }
+        return nil
+    }
+
+    /// ⌘ plus these keys: copy, paste, cut, undo, select all, quit, close, hide, switch apps, Spotlight.
+    private static let macShortcuts: Set<String> = ["c", "v", "x", "z", "a", "q", "w", "h", "⇥", "space"]
+
+    private static func menuItem(matching shortcut: KeyShortcut, in menu: NSMenu?) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if let found = menuItem(matching: shortcut, in: item.submenu) { return found }
+            let key = item.keyEquivalent
+            guard !key.isEmpty else { continue }
+            var modifiers = item.keyEquivalentModifierMask.intersection([.command, .option, .control, .shift])
+            if key != key.lowercased() { modifiers.insert(.shift) } // "D" means ⇧D
+            if modifiers.rawValue == shortcut.modifiers && key.lowercased() == shortcut.key.lowercased() { return item }
+        }
+        return nil
     }
 
     /// Keys whose typed character is invisible or a private code.

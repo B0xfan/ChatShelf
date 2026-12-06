@@ -19,6 +19,6 @@ Belongs at: /Users/johnhesch/Projects/ChatShelf/docs/DESIGN.md
 | Quiet | Chat Shelf | ⇧⌘D | toolbar pill |
 | Notifications, Sound, Open at login, menu bar icon, shortcut from anywhere, agent access | Settings | none | |
 | Appearance (System/Light/Dark) | View > Appearance | none | Settings › General |
-| Reorder accounts | none (model.move exists, no UI) | none | gap |
+| Reorder accounts | none | none | drag in the sidebar; tile context menu ("Move Up", "Move Down") |
 4. Empty states: no accounts (done); page failed to load (done); signed out shows WhatsApp's own QR page.
 5. Feeling: calm. Nothing moves; red only for unread.

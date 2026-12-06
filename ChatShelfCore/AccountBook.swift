@@ -59,19 +59,15 @@ struct AccountBook: Codable, Equatable {
         if account(id) != nil { selectedID = id }
     }
 
-    mutating func setMuted(_ id: UUID, _ muted: Bool) {
-        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-        accounts[index].muted = muted
-    }
+    mutating func setMuted(_ id: UUID, _ muted: Bool) { change(id) { $0.muted = muted } }
 
-    mutating func setColor(_ id: UUID, _ color: AccountColor?) {
-        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-        accounts[index].color = color
-    }
+    mutating func setColor(_ id: UUID, _ color: AccountColor?) { change(id) { $0.color = color } }
 
-    mutating func setZoom(_ id: UUID, _ zoom: Double) {
+    mutating func setZoom(_ id: UUID, _ zoom: Double) { change(id) { $0.zoom = TextSize.clamp(zoom) } }
+
+    private mutating func change(_ id: UUID, _ edit: (inout Account) -> Void) {
         guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-        accounts[index].zoom = TextSize.clamp(zoom)
+        edit(&accounts[index])
     }
 
     /// Puts the account where `target` is now: above it when moving up, below it when moving down.

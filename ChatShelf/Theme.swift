@@ -52,7 +52,6 @@ enum Theme {
             NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5)).fill()
             return true
         }
-        image.isTemplate = false
         return image
     }
 

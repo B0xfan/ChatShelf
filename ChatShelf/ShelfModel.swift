@@ -247,24 +247,31 @@ final class ShelfModel: ObservableObject {
     func replyFromNotification(_ text: String, chat: String, in id: UUID) async -> Bool {
         guard let account = state.book.account(id) else { return false }
         select(id)
-        var typed = true
-        do {
-            _ = try await typeReply(text, chat: chat, in: account)
-        } catch {
-            typed = false
+        var failure: Error?
+        // In line with agents, so two can't click different chats in one page at once. A page still loading
+        // (after launch or wake) gets about 20 seconds before the reply goes to the clipboard instead.
+        for attempt in 0..<20 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            failure = await AgentRouter.oneAtATime { () async -> Error? in
+                do { _ = try await self.typeReply(text, chat: chat, in: account) } catch { return error }
+                return nil
+            }
+            guard (failure as? AgentError)?.code == "not_ready" else { break }
+        }
+        if let failure {
             // Never lose what was typed: it goes on the clipboard (not in test runs), and a notice says why.
             if mode == .real {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
             }
-            let reason = (error as? AgentError)?.code == "busy" ? "The message box already has text." : "Chat Shelf couldn't find that chat's message box."
+            let reason = (failure as? AgentError)?.code == "busy" ? "The message box already has text." : "Chat Shelf couldn't find that chat's message box."
             if let notice = WebNotification(body: ["title": "Your reply wasn't typed into \(chat)",
                                                    "body": "\(reason) Your reply is on the clipboard.", "tag": "reply-failed"]) {
                 notifier.post(notice, for: account, sound: false, kind: .plain)
             }
         }
         NotificationCenter.default.post(name: .chatShelfShowWindow, object: pages[id]?.webView)
-        return typed
+        return failure == nil
     }
 
     // MARK: Agents waiting for a message
@@ -287,6 +294,7 @@ final class ShelfModel: ObservableObject {
     }
 
     private func messageArrived(_ id: UUID, chat: String) {
+        guard state.agentAccess else { return }
         for (ticket, waiter) in messageWaiters where waiter.account == nil || waiter.account == id {
             messageWaiters.removeValue(forKey: ticket)?.done(NewMessage(account: id, chat: chat))
         }
@@ -300,7 +308,7 @@ final class ShelfModel: ObservableObject {
     }
 
     /// The page reported which screen it shows. One notification per sign-out, even during Quiet or Mute:
-    /// a signed-out account gets no messages at all. Only the Notifications switch stops it.
+    /// a signed-out account gets no messages at all (silent during Quiet). Only the Notifications switch stops it.
     func setSignedIn(_ signedIn: Bool, for id: UUID) {
         guard let account = state.book.account(id), signedOut.contains(id) == signedIn else { return }
         guard !signedIn else {
@@ -313,7 +321,7 @@ final class ShelfModel: ObservableObject {
             "body": "Open Chat Shelf and scan the code with your phone to link it again.",
             "tag": "signed-out",
         ]) else { return }
-        notifier.post(notice, for: account, sound: state.soundOn && !account.muted, kind: .notice)
+        notifier.post(notice, for: account, sound: state.soundOn && !account.muted && !state.quiet, kind: .notice)
     }
 
     func setQuiet(_ on: Bool) {
@@ -346,6 +354,11 @@ final class ShelfModel: ObservableObject {
     func setAgentAccess(_ on: Bool) {
         state.agentAccess = on
         save()
+        // Agents already waiting are let go; `wait` then answers with the access-off error.
+        guard !on else { return }
+        let waiting = messageWaiters.values
+        messageWaiters = [:]
+        waiting.forEach { $0.done(nil) }
     }
 
     /// Test runs keep their own switch, so they never add Chat Shelf to the Mac's login items.

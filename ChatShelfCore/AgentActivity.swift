@@ -9,16 +9,17 @@ struct ActivityEntry: Codable, Equatable, Identifiable {
     var account: String
 }
 
-/// Agent Activity keeps the last 7 days, newest first.
+/// Agent Activity keeps the last 7 days, at most the newest 1,000 entries, newest first.
 enum ActivityLog {
     static let keep: TimeInterval = 7 * 24 * 3600
+    static let most = 1000
 
     static func adding(_ entry: ActivityEntry, to entries: [ActivityEntry], now: Date = Date()) -> [ActivityEntry] {
         pruned([entry] + entries, now: now)
     }
 
     static func pruned(_ entries: [ActivityEntry], now: Date = Date()) -> [ActivityEntry] {
-        entries.filter { now.timeIntervalSince($0.time) <= keep }.sorted { $0.time > $1.time }
+        Array(entries.filter { now.timeIntervalSince($0.time) <= keep }.sorted { $0.time > $1.time }.prefix(most))
     }
 
     /// The name an agent goes by: what its MCP client or CHATSHELF_AGENT says, "Agent" when nothing does.
