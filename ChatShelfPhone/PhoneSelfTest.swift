@@ -104,13 +104,15 @@ enum PhoneSelfTest {
         // One column, like the WhatsApp app
         // The page is looked up each time, not kept: a page still held here keeps its login store in use.
         func page(_ script: String) async -> Bool { (try? await model.pages[shop.id]?.webView.evaluateJavaScript(script)) as? Bool == true }
-        var fits = false
-        for _ in 0..<50 where !fits {
-            // WhatsApp's two-column row has a minimum width of 748 (measured on John's phone); the test page copies it.
-            fits = await page("innerWidth === screen.width && document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth")
-            if !fits { try? await Task.sleep(nanoseconds: 100_000_000) }
+        func pageBecomes(_ script: String) async -> Bool {
+            for _ in 0..<50 { if await page(script) { return true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+            return false
         }
-        check("signed in, the page is exactly as wide as the screen", fits)
+        // WhatsApp's two-column row has a minimum width of 748 (measured on John's phone); the test page copies it.
+        check("signed in, the page fits the screen",
+              await pageBecomes("innerWidth <= screen.width && document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth"))
+        check("signed in, the text is drawn bigger", model.pages[shop.id]?.webView.pageZoom == AccountPage.phoneTextScale)
+        check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
         await js(model.pages[shop.id], "document.querySelector('#pane-side [role=listitem]').click()")
@@ -141,7 +143,8 @@ enum PhoneSelfTest {
 
         // Account menu
         model.setZoom(shop.id, TextSize.bigger(1))
-        check("text size is per account", model.pages[shop.id]?.webView.pageZoom == 1.15 && model.pages[personal.id]?.webView.pageZoom == 1)
+        check("text size is per account", model.pages[shop.id]?.webView.pageZoom == 1.15 * AccountPage.phoneTextScale
+              && model.pages[personal.id]?.webView.pageZoom == AccountPage.phoneTextScale)
         model.move(shop.id, by: -1)
         check("Move Left", model.accounts.map(\.id) == [shop.id, personal.id])
         model.move(shop.id, by: -1)

@@ -37,6 +37,13 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private var lastCrash: Date?
     private var fakeName: String
     private var fakeUnread: Int
+    private var zoom: Double
+    #if os(iOS)
+    /// WhatsApp Web's text is sized for a computer; once signed in it is drawn this much bigger, closer to the WhatsApp app.
+    /// Not on the sign-in page, which is laid out at computer width and would run off the screen.
+    static let phoneTextScale = 1.25
+    private var signedIn = false
+    #endif
 
     init(account: Account, mode: RunMode, model: PageOwner, fakeUnread: Int = 0) {
         accountID = account.id
@@ -45,6 +52,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         self.model = model
         fakeName = account.name
         self.fakeUnread = fakeUnread
+        zoom = account.zoom
 
         let configuration = WKWebViewConfiguration()
         // One store per account, so logins never mix. Test runs use throwaway ids that are deleted afterward.
@@ -88,6 +96,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     func renamed(_ name: String) { fakeName = name }
 
+    func setZoom(_ zoom: Double) {
+        self.zoom = zoom
+        #if os(iOS)
+        webView.pageZoom = zoom * (signedIn ? Self.phoneTextScale : 1)
+        #else
+        webView.pageZoom = zoom
+        #endif
+    }
+
     /// Lets go of the page so its data store can be deleted.
     func tearDown() {
         titleWatch = nil
@@ -106,6 +123,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         if let report = message.body as? [String: Any], report["type"] as? String == "signin", let signedIn = report["signedIn"] as? Bool {
             model?.setSignedIn(signedIn, for: accountID)
             #if os(iOS)
+            self.signedIn = signedIn
+            setZoom(zoom)
             webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(\(signedIn))")
             #endif
         } else if let report = message.body as? [String: Any], report["type"] as? String == "view", let open = report["chat"] as? Bool {
@@ -241,6 +260,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-hide] { display: none !important; }
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
+        html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }
         #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
           border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
@@ -302,7 +322,14 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         for (let n = side; n && n !== list && n.parentElement; n = n.parentElement) {
           for (const s of n.parentElement.children) if (s !== n && s.tagName === 'HEADER' && !s.hasAttribute('data-cs-hide')) s.setAttribute('data-cs-hide', '');
         }
-        if (view !== 'chat') return;
+        // Chat names in bold, like the WhatsApp app: the first titled text in each row (the last message comes after it).
+        if (view !== 'chat') {
+          for (const item of side.querySelectorAll('[role=listitem], [role=row]')) {
+            const name = item.querySelector('span[title]');
+            if (name && !name.hasAttribute('data-cs-name')) name.setAttribute('data-cs-name', '');
+          }
+          return;
+        }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
         const count = unread ? unread[1] : '';

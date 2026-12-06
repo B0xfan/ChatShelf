@@ -91,7 +91,7 @@ final class PhoneModel: ObservableObject, PageOwner {
 
     func setZoom(_ id: UUID, _ zoom: Double) {
         state.book.setZoom(id, zoom)
-        pages[id]?.webView.pageZoom = state.book.account(id)?.zoom ?? 1
+        pages[id]?.setZoom(state.book.account(id)?.zoom ?? 1)
         save()
     }
 
