@@ -46,6 +46,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// What macOS allows Chat Shelf to show: "allowed", "denied", "not_asked_yet", or "test" in test runs.
+    func permission() async -> String {
+        guard live else { return "test" }
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return "allowed"
+        case .denied: return "denied"
+        case .notDetermined: return "not_asked_yet"
+        @unknown default: return "unknown"
+        }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]

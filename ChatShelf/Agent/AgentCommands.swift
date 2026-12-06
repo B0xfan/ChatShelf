@@ -40,7 +40,64 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
+        AgentCommand(name: "settings show", summary: "Show Chat Shelf's settings: Quiet, notifications, sound, appearance, whether macOS allows its notifications, and how many were held back since launch.",
+                     example: "chatshelf settings show --json", readOnly: true) { _, model in
+            await settings(model)
+        },
+        AgentCommand(name: "settings set", summary: "Change Chat Shelf's settings. Give only the ones to change.",
+                     params: [.init(name: "quiet", kind: .boolean, help: "on holds back every notification"),
+                              .init(name: "notifications", kind: .boolean, help: "off stops all notifications"),
+                              .init(name: "sound", kind: .boolean, help: "off makes notifications silent"),
+                              .init(name: "appearance", help: "automatic, light or dark")],
+                     example: "chatshelf settings set --quiet off --json") { args, model in
+            let appearance = try args.string("appearance").map { raw in
+                guard let choice = AppearanceChoice(rawValue: raw.lowercased()) else {
+                    throw AgentError.usage("--appearance must be automatic, light or dark, not \"\(raw)\"")
+                }
+                return choice
+            }
+            let quiet = try args.bool("quiet"), notifications = try args.bool("notifications"), sound = try args.bool("sound")
+            guard quiet != nil || notifications != nil || sound != nil || appearance != nil else {
+                throw AgentError.usage("give at least one of --quiet, --notifications, --sound, --appearance")
+            }
+            if let quiet { model.setQuiet(quiet) }
+            if let notifications { model.setNotifications(notifications) }
+            if let sound { model.setSound(sound) }
+            if let appearance { model.setAppearance(appearance) }
+            return await settings(model)
+        },
+        AgentCommand(name: "notifications test", summary: "Show a test notification on the Mac, the same way a WhatsApp message would. The first time, macOS asks John to allow Chat Shelf's notifications. Quiet and the notifications switch hold it back like any other.",
+                     params: [accountParam],
+                     example: "chatshelf notifications test --json") { args, model in
+            let account = try account(args, model)
+            let before = model.heldBack
+            let notice = WebNotification(body: ["title": "Chat Shelf test", "body": "Notifications from \(account.name) work."])!
+            model.received(notice, from: account.id)
+            let permission = await model.notifier.permission()
+            return ["shown": model.heldBack == before && permission == "allowed", "heldBack": model.heldBack != before,
+                    "macPermission": permission] as JSONObject
+        },
+        AgentCommand(name: "account show", summary: "Show an account in the Chat Shelf window, as when John clicks it in the sidebar.",
+                     params: [accountParam], example: "chatshelf account show --account \"Surf Shop\" --json") { args, model in
+            let account = try account(args, model)
+            model.select(account.id)
+            return ["shown": account.name]
+        },
+        AgentCommand(name: "account reload", summary: "Reload an account's WhatsApp page. Use when it is stuck. It stays signed in.",
+                     params: [accountParam], example: "chatshelf account reload --account \"Surf Shop\" --json") { args, model in
+            let account = try account(args, model)
+            model.pages[account.id]?.reload()
+            return ["reloaded": account.name]
+        },
     ]
+
+    @MainActor
+    static func settings(_ model: ShelfModel) async -> JSONObject {
+        let state = model.state
+        return ["quiet": state.quiet, "notifications": state.notificationsOn, "sound": state.soundOn,
+                "appearance": state.appearance.rawValue, "macPermission": await model.notifier.permission(),
+                "heldBackSinceLaunch": model.heldBack]
+    }
 
     static func short(_ id: UUID) -> String { String(id.uuidString.prefix(8)).lowercased() }
 

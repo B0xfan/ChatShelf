@@ -25,6 +25,11 @@ The `chatshelf` command talks to the running app. If the app is closed, it opens
     chatshelf chats list --account "Surf Shop" --json               newest chats, unread, last message
     chatshelf chats read --account "Surf Shop" --chat "Ana" --json  latest text messages in a chat
     chatshelf reply draft --account "Surf Shop" --chat "Ana" --text "Yes, ready at 4." --json
+    chatshelf settings show --json                                  Quiet, notifications, sound, appearance, Mac permission
+    chatshelf settings set --quiet off --json                       change any of --quiet --notifications --sound --appearance
+    chatshelf notifications test --json                             show a test notification on the Mac
+    chatshelf account show --account "Surf Shop" --json             bring that account up in the window
+    chatshelf account reload --account "Surf Shop" --json           reload a stuck WhatsApp page (stays signed in)
 
 `--account` takes the account name or id, and can be left out when there is only one account.
 Run `chatshelf help` or `chatshelf help <command>` for the rest.

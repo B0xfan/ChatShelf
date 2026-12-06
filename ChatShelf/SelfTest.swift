@@ -244,7 +244,16 @@ enum SelfTest {
         let noAccount = await ask("chats list")
         report.check("agent errors say what to do", (missing["error"] as? JSONObject)?["code"] as? String == "not_found"
                      && (noAccount["error"] as? JSONObject)?["code"] as? String == "usage", "\(missing) \(noAccount)")
-        report.check("there is no command that sends", !AgentCommands.all.contains { $0.name.contains("send") })
+        let quietBefore = model.state.quiet, soundBefore = model.state.soundOn
+        let set = (await ask("settings set", ["quiet": quietBefore ? "off" : "on", "sound": "1"])["result"] as? JSONObject) ?? [:]
+        let shown = (await ask("settings show")["result"] as? JSONObject) ?? [:]
+        report.check("agent changes and reads settings", set["quiet"] as? Bool == !quietBefore && shown["quiet"] as? Bool == !quietBefore
+                     && shown["sound"] as? Bool == true && model.state.quiet == !quietBefore, "\(set) \(shown)")
+        let badFlag = await ask("settings set", ["quiet": "maybe"])
+        report.check("agent rejects a bad on/off value", (badFlag["error"] as? JSONObject)?["code"] as? String == "usage", "\(badFlag)")
+        model.setQuiet(quietBefore)
+        model.setSound(soundBefore)
+        report.check("there is no command that sends",!AgentCommands.all.contains { $0.name.contains("send") })
     }
 
     /// Makes fresh pages for every account (so fake counts apply) and waits for them to load.

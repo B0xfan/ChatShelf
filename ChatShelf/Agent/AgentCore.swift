@@ -36,6 +36,16 @@ struct Args {
         return value
     }
 
+    /// nil when the flag was not given. Takes on/off, true/false, yes/no.
+    func bool(_ name: String) throws -> Bool? {
+        guard let raw = values[name] else { return nil }
+        switch raw.lowercased() {
+        case "on", "true", "yes", "1": return true
+        case "off", "false", "no", "0": return false
+        default: throw AgentError.usage("--\(name) must be on or off, not \"\(raw)\"")
+        }
+    }
+
     func int(_ name: String, default fallback: Int) throws -> Int {
         guard let raw = values[name] else { return fallback }
         guard let value = Int(raw), value > 0 else { throw AgentError.usage("--\(name) must be a whole number above 0, not \"\(raw)\"") }
