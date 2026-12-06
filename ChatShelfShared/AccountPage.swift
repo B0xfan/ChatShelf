@@ -41,7 +41,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     #if os(iOS)
     /// WhatsApp Web's text is sized for a computer; once signed in it is drawn this much bigger, closer to the WhatsApp app.
     /// Not on the sign-in page, which is laid out at computer width and would run off the screen.
-    static let phoneTextScale = 1.25
+    static let phoneTextScale: CGFloat = 1.25
     private var signedIn = false
     #endif
 
