@@ -267,6 +267,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           const media = main ? [...main.querySelectorAll('img, video, canvas')].filter(m => m.getBoundingClientRect().width > 60 || m.tagName !== 'IMG').slice(-6).map(m =>
             [box(m), 'src:' + (m.currentSrc || m.src || '').split(':')[0], 'natural:' + (m.naturalWidth ?? m.videoWidth ?? m.width), 'ready:' + (m.complete ?? m.readyState),
              m.tagName === 'VIDEO' ? 'paused:' + m.paused + ' net:' + m.networkState + ' err:' + (m.error && m.error.code) + ' auto:' + m.autoplay + ' muted:' + m.muted + ' inline:' + m.playsInline : '',
+             'top:' + (() => { const r = m.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40)); return t === m ? 'self' : t ? box(t) : 'none'; })(),
              'bg:' + [m.parentElement, m.parentElement && m.parentElement.parentElement].map(a => a ? getComputedStyle(a).backgroundImage.slice(0, 8) : '').join(',')].join(' ')) : [];
           const rowOf = (sel) => { const out = []; for (let n = main && main.querySelector(sel); n && n !== main; n = n.parentElement) out.push(box(n)); return out; };
           const side = document.getElementById('main') || document.getElementById('pane-side');
@@ -279,7 +280,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             pageWidth: document.documentElement.scrollWidth, viewport: [...document.querySelectorAll('meta[name=viewport]')].map(m => m.content),
             classes: document.documentElement.className, platform: navigator.platform, signedIn: !!side,
             nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain,
-            header: under(main && main.querySelector('header'), 4), media, rowOut: rowOf('.message-out .copyable-text'), rowIn: rowOf('.message-in .copyable-text') }, null, 1);
+            header: under(main && main.querySelector('header'), 4), media, rowOut: rowOf('.message-out .copyable-text'), rowIn: rowOf('.message-in .copyable-text'),
+            lastRows: main ? [...main.querySelectorAll('[role=row]')].slice(-2).map(r => under(r, 6)) : [],
+            icons: main ? [...main.querySelectorAll('header [data-icon]')].map(i => i.getAttribute('data-icon')) : [] }, null, 1);
         })()
         """#
         return (try? await webView.evaluateJavaScript(script)) as? String ?? "no report"
@@ -320,6 +323,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
         html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }
+        /* Measured on John's phone: the four buttons took 216 of 292 points and the name got none. Like the WhatsApp app,
+           the name takes the room left; Search goes (in the app it is under contact info) and the buttons sit closer. */
+        html.cs-one.cs-chat #main header > div:first-child, html.cs-one.cs-chat #main header > div:first-child > div:last-child {
+          flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+        html.cs-one.cs-chat #main header > div:last-child > div > div { margin-left: 2px !important; }
+        html.cs-one.cs-chat #main header > div:last-child > div > div:has([data-icon*="search"], [aria-label="Search"], [aria-label="Buscar"]) { display: none !important; }
         #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
           border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
           align-items: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
