@@ -72,8 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
-        Task { @MainActor in await model.start() }
         let model = model!
+        Task { @MainActor in await model.start() }
         menuBarIcon = MenuBarIcon(model: model) { [weak self] id in
             if let id { self?.model.select(id) }
             self?.showWindow()
