@@ -106,7 +106,8 @@ enum PhoneSelfTest {
         func page(_ script: String) async -> Bool { (try? await model.pages[shop.id]?.webView.evaluateJavaScript(script)) as? Bool == true }
         var fits = false
         for _ in 0..<50 where !fits {
-            fits = await page("innerWidth === screen.width && document.documentElement.scrollWidth <= innerWidth")
+            // WhatsApp's two-column row has a minimum width of 748 (measured on John's phone); the test page copies it.
+            fits = await page("innerWidth === screen.width && document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth")
             if !fits { try? await Task.sleep(nanoseconds: 100_000_000) }
         }
         check("signed in, the page is exactly as wide as the screen", fits)

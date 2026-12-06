@@ -201,7 +201,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             const name = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '')
               + [...e.attributes].filter(a => a.name.startsWith('data-cs')).map(a => '{' + a.name.slice(8) + '}').join('');
             return [name, 'x' + Math.round(r.left), 'w' + Math.round(r.width), 'h' + Math.round(r.height), s.display, 'width:' + s.width, 'min:' + s.minWidth, 'max:' + s.maxWidth, 'font:' + s.fontSize].join(' '); };
-          const side = document.getElementById('pane-side');
+          const side = document.getElementById('main') || document.getElementById('pane-side');
           const chain = [];
           for (let n = side; n && n.parentElement; n = n.parentElement)
             chain.push(box(n) + '\n    beside: ' + [...n.parentElement.children].filter(c => c !== n).map(box).join('\n            '));
@@ -237,7 +237,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const style = document.createElement('style');
       style.textContent = `
         html.cs-one, html.cs-one body, html.cs-one [data-cs-up] { min-width: 0 !important; }
-        html.cs-one [data-cs-row] { display: block !important; }
+        html.cs-one [data-cs-row] { display: block !important; width: 100% !important; min-width: 0 !important; }
         html.cs-one [data-cs-hide] { display: none !important; }
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
