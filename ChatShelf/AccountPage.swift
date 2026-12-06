@@ -83,7 +83,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     // MARK: Navigation: WhatsApp stays in the window, other links open in the browser
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        if action.shouldPerformDownload { return .download }
+        // Only WhatsApp's own page may start a download.
+        if action.shouldPerformDownload { return (action.sourceFrame as WKFrameInfo?).map { isWhatsApp($0.securityOrigin) } == true ? .download : .cancel }
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
         if !mainFrame { return .allow }
@@ -96,9 +97,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return .cancel
     }
 
-    /// Anything the page can't show (a document, a zip) is saved instead.
+    /// Anything the page can't show (a document, a zip) is saved instead, but only while WhatsApp's own page is open.
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        response.canShowMIMEType ? .allow : .download
+        if response.canShowMIMEType { return .allow }
+        let onWhatsApp = webView.url.map { WebAddress.staysInApp($0) || (mode == .test && $0.host == FakePage.baseURL.host) } ?? false
+        return onWhatsApp ? .download : .cancel
+    }
+
+    private func isWhatsApp(_ origin: WKSecurityOrigin) -> Bool {
+        mode == .real ? origin.protocol == "https" && origin.host == "web.whatsapp.com" : origin.host == FakePage.baseURL.host
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
