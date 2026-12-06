@@ -119,8 +119,14 @@ enum PhoneSelfTest {
         check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-off') && document.getElementById('main').getBoundingClientRect().height > 0 && !document.documentElement.classList.contains('cs-search')"))
-        await js(model.pages[shop.id], "var n = document.querySelector('#pane-side [role=listitem] span[title]'); n.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); n.click()")
-        check("tapping a chat opens it full screen", await eventually { model.openChats.contains(shop.id) })
+        // A finger tap, as on the phone: touches only, the page's own code turns it into the click.
+        await js(model.pages[shop.id], """
+            (() => { const el = document.querySelector('#pane-side [role=listitem] span[title]'), r = el.getBoundingClientRect();
+              const t = new Touch({ identifier: 1, target: el, clientX: r.left + 4, clientY: r.top + 4 });
+              el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
+              el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [t], bubbles: true, cancelable: true })); })()
+            """)
+        check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
         check("the open chat replaces the list",
               await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
         // A GIF as WhatsApp sizes it: a 330-wide box 62 in from the left (measured on John's phone).

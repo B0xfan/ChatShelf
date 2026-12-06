@@ -48,6 +48,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     /// The page's width once signed in: the screen width divided by the scale (no width given, so WebKit works it out).
     /// Minimum and maximum too: after a pinch WebKit keeps the person's scale over a new initial one, so text size changes would stop working.
     static func phoneViewport(_ scale: Double) -> String { "initial-scale=\(scale), minimum-scale=\(scale), maximum-scale=\(scale)" }
+    /// The text size the page starts at, so it opens at the account's size, not normal size first.
+    static func startSize(_ zoom: Double) -> WKUserScript {
+        WKUserScript(source: "window.csPhone = '\(phoneViewport(phoneScale(zoom)))'", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
     private var signedIn = false
     #endif
 
@@ -73,7 +77,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // GIFs are short silent videos that play by themselves; iPhone's default waits for a tap, which left them blank.
         configuration.mediaTypesRequiringUserActionForPlayback = []
         // The page starts at the account's text size, not normal size first.
-        scripts.addUserScript(WKUserScript(source: "window.csPhone = '\(Self.phoneViewport(Self.phoneScale(account.zoom)))'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        scripts.addUserScript(Self.startSize(account.zoom))
         scripts.addUserScript(WKUserScript(source: Self.phoneScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
@@ -111,6 +115,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     func renamed(_ name: String) { fakeName = name }
 
     func setZoom(_ zoom: Double) {
+        #if os(iOS)
+        // A changed size also goes into the start script, or the next reload would open at the old size and then jump.
+        if zoom != self.zoom {
+            let scripts = webView.configuration.userContentController
+            let kept = scripts.userScripts.filter { !$0.source.hasPrefix("window.csPhone") }
+            scripts.removeAllUserScripts()
+            (kept + [Self.startSize(zoom)]).forEach(scripts.addUserScript)
+        }
+        #endif
         self.zoom = zoom
         #if os(iOS)
         webView.pageZoom = signedIn ? 1 : zoom
@@ -269,7 +282,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     /// found by where they sit, not by WhatsApp's changing class names.
     private static let phoneScript = #"""
     (() => {
-      // Phone width while loading, so WhatsApp's loading screen reads at normal size; the sign-in page switches to computer width.
+      // Phone width at the account's text size while loading; the sign-in page switches to computer width.
       let phone = window.csPhone || '\#(phoneViewport(1))', want = phone, on = false, onAt = 0, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
       const html = document.documentElement;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
@@ -286,11 +299,13 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-hide] { display: none !important; }
         /* The side not shown keeps its size, so WhatsApp can scroll a chat to its newest message while it opens. */
         html.cs-one [data-cs-off] { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important;
-          min-width: 0 !important; transform: none !important; visibility: hidden !important; pointer-events: none !important; }
+          min-width: 0 !important; transform: none !important; visibility: hidden !important; pointer-events: none !important; z-index: 0 !important; }
+        /* WhatsApp's own styles can turn these back on inside it, so they are switched off all the way down. */
+        html.cs-one [data-cs-off] * { visibility: hidden !important; pointer-events: none !important; }
         /* Blank while the columns are searched for at computer width, instead of a tiny page for a moment. */
         html.cs-search body { opacity: 0 !important; }
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
-          flex: none !important; position: relative !important; inset: auto !important; transform: none !important; }
+          flex: none !important; position: relative !important; inset: auto !important; transform: none !important; z-index: 1 !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         html.cs-one img[data-cs-fit], html.cs-one video[data-cs-fit] { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
@@ -337,6 +352,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         const side = document.getElementById('pane-side'), main = document.getElementById('main');
         // Phone width only once the columns are found; until then the page stays at computer width and is searched again.
         const found = find();
+        if (found) onAt = 0;   // blank only for the first search after sign-in
         const width = found ? phone : 'width=1024';
         // Only briefly: if the search fails the page shows at computer width rather than staying blank.
         html.classList.toggle('cs-search', on && !found && Date.now() - onAt < 3000);
@@ -429,7 +445,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           find();   // usually fails at phone width; mark() then goes back to computer width and searches again
           on = true;
           onAt = Date.now();
-          setTimeout(mark, 3100);
+          setTimeout(() => { if (on) mark(); }, 3100);
           lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
           html.classList.add('cs-one');
           if (!style.isConnected) document.head.appendChild(style);
@@ -453,19 +469,22 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return true;
       };
       // iPhone can spend the first tap on a chat as a mouse hover (WhatsApp changes the row on hover), so a chat took two taps.
-      // A short tap on the chat list is passed on as a click straight away instead.
-      let touch = null;
+      // A short tap on a chat is passed on as a click straight away instead. A tap that stops a scrolling list opens nothing.
+      let touch = null, scrolled = 0;
+      document.addEventListener('scroll', (e) => { if (e.target.closest && e.target.closest('#pane-side')) scrolled = Date.now(); }, { capture: true, passive: true });
       document.addEventListener('touchstart', (e) => {
         const p = e.touches[0];
-        touch = on && e.touches.length === 1 && e.target.closest && e.target.closest('#pane-side') ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
+        touch = on && e.touches.length === 1 && Date.now() - scrolled > 150 && e.target.closest
+          && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]') ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
       }, { capture: true, passive: true });
       document.addEventListener('touchend', (e) => {
         const t = touch, p = e.changedTouches[0];
         touch = null;
         if (!t || Date.now() - t.t > 500 || Math.hypot(p.clientX - t.x, p.clientY - t.y) > 10) return;   // a scroll or a long press
         e.preventDefault();
-        const at = { bubbles: true, cancelable: true, view: window, clientX: p.clientX, clientY: p.clientY, button: 0 };
-        for (const type of ['mousedown', 'mouseup', 'click']) e.target.dispatchEvent(new MouseEvent(type, at));
+        const at = { bubbles: true, cancelable: true, view: window, clientX: p.clientX, clientY: p.clientY, button: 0, pointerId: 1, pointerType: 'touch', isPrimary: true };
+        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+          e.target.dispatchEvent(type.startsWith('pointer') ? new PointerEvent(type, at) : new MouseEvent(type, at));
       }, { capture: true });
       // Tapping the chat that is already open (if Escape didn't close it) shows it again.
       document.addEventListener('click', (e) => {
