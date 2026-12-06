@@ -171,9 +171,20 @@ struct MainArea: View {
                     AccountHeader(account: account, unread: model.unreadCount(account.id))
                     WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
                                 selected: model.page(for: account).webView)
+                        .overlay {
+                            if model.failedLoads.contains(account.id) {
+                                ShelfMessage(title: "\(account.name) couldn't load WhatsApp",
+                                             text: "Check that the Mac is online, then try again.",
+                                             button: "Try Again") { model.pages[account.id]?.load() }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Theme.main)
+                            }
+                        }
                 }
             } else {
-                EmptyShelfView { model.sheet = .add }
+                ShelfMessage(title: "Add your first WhatsApp account",
+                             text: "Each account keeps its own login, so personal and business chats stay apart.",
+                             button: "Add Account") { model.sheet = .add }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -208,25 +219,29 @@ struct AccountHeader: View {
     }
 }
 
-struct EmptyShelfView: View {
-    let add: () -> Void
+/// A centered message with one button: the empty shelf, or a page that failed to load.
+struct ShelfMessage: View {
+    let title: String
+    let text: String
+    let button: String
+    let action: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             ChatArt()
                 .padding(.bottom, 10)
-            Text("Add your first WhatsApp account")
+            Text(title)
                 .font(.system(size: 18, weight: .semibold))
                 .kerning(-0.3)
                 .foregroundStyle(Theme.primaryText)
                 .padding(.bottom, 8)
-            Text("Each account keeps its own login, so personal and business chats stay apart.")
+            Text(text)
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(width: 420)
                 .padding(.bottom, 16)
-            Button("Add Account", action: add)
+            Button(button, action: action)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
             Spacer()

@@ -21,6 +21,8 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var unread: [UUID: Int] = [:]
     @Published var sheet: ShelfSheet?
     @Published var removing: Account?
+    /// Accounts whose page last failed to load (no internet, for example). The window offers Try Again.
+    @Published private(set) var failedLoads: Set<UUID> = []
 
     let mode: RunMode
     let file: ShelfFile
@@ -71,6 +73,12 @@ final class ShelfModel: ObservableObject {
     func forgetPage(_ id: UUID) {
         guard mode == .test else { return }
         pages.removeValue(forKey: id)?.tearDown()
+        failedLoads.remove(id)
+    }
+
+    func pageLoaded(_ id: UUID, failed: Bool) {
+        guard failedLoads.contains(id) != failed else { return }
+        if failed { failedLoads.insert(id) } else { failedLoads.remove(id) }
     }
 
     // MARK: Accounts
@@ -108,6 +116,7 @@ final class ShelfModel: ObservableObject {
     /// Takes the account off the shelf and deletes its saved login. Other accounts are untouched.
     func remove(_ id: UUID) async {
         guard let account = state.book.remove(id) else { return }
+        failedLoads.remove(id)
         pages.removeValue(forKey: id)?.tearDown()
         unread[id] = nil
         staleAfterWake.remove(id)

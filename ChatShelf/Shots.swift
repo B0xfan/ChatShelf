@@ -70,7 +70,7 @@ enum Shots {
             model.forgetPage(ids[3])
             if let account = model.state.book.account(ids[3]) {
                 model.page(for: account).loadUnreachableForTest()
-                _ = await SelfTest.waitUntil { model.pages[ids[3]]?.loadFailed == true }
+                _ = await SelfTest.waitUntil { model.failedLoads.contains(ids[3]) }
                 await settle(window)
                 written += await save("load-failed-\(look)", window, model, dir)
                 model.forgetPage(ids[3])
@@ -149,12 +149,12 @@ enum Shots {
         }
     }
 
-    /// Draws the window frame (title bar and toolbar included), then the web page, then any sheet.
+    /// Draws the window frame (title bar and toolbar included), then the web page (unless it failed and the message covers it), then any sheet.
     static func capture(_ window: NSWindow, model: ShelfModel) async -> NSBitmapImageRep? {
         guard let frameView = window.contentView?.superview else { return nil }
         var pageImage: NSImage?
         var pageRect = NSRect.zero
-        if let account = model.selected, let webView = model.pages[account.id]?.webView, webView.window === window {
+        if let account = model.selected, !model.failedLoads.contains(account.id), let webView = model.pages[account.id]?.webView, webView.window === window {
             pageImage = try? await webView.takeSnapshot(configuration: nil)
             pageRect = webView.convert(webView.bounds, to: frameView)
         }

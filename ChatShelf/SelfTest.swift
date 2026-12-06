@@ -177,6 +177,20 @@ enum SelfTest {
             for webView in webViews { webView.removeFromSuperview(); webView.isHidden = false }
         }
 
+        // A page that can't load says so and offers Try Again, which clears it once the page loads
+        if let page = model.pages[ids[3]] {
+            page.loadUnreachableForTest()
+            let failed = await waitUntil { model.failedLoads.contains(ids[3]) }
+            page.load()
+            let back = await waitUntil { !model.failedLoads.contains(ids[3]) }
+            report.check("a page that can't load is flagged, and Try Again clears it", failed && back && model.failedLoads.count == 0)
+            // An address outside WhatsApp is turned away (sent to the browser); that must not look like a failed load
+            let loadsBefore = page.loads
+            page.webView.load(URLRequest(url: URL(string: "https://example.com/")!))
+            _ = await waitUntil(seconds: 2) { model.failedLoads.contains(ids[3]) }
+            report.check("a link sent to the browser is not a failed load", model.failedLoads.isEmpty && page.loads == loadsBefore)
+        }
+
         // Remove deletes only that account's store
         let rentals = model.state.book.account(ids[3])
         await model.remove(ids[3])
