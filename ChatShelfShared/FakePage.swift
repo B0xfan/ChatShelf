@@ -44,10 +44,15 @@ enum FakePage {
             var main = document.getElementById("main");
             main.querySelector("header span").setAttribute("title", name);
             main.querySelector("header span").textContent = name;
-            main.querySelector(".log").innerHTML = chats[name].messages.map(function (m) {
-              return '<div class="' + (m[2] ? "message-out" : "message-in") + '"><div class="copyable-text" data-pre-plain-text="[16:0' +
-                chats[name].messages.indexOf(m) + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text">' + m[1] + '</span></div></div>';
-            }).join("");
+            var render = function (list) {
+              main.querySelector(".log").innerHTML = list.map(function (m) {
+                return '<div class="' + (m[2] ? "message-out" : "message-in") + '"><div class="copyable-text" data-pre-plain-text="[16:0' +
+                  chats[name].messages.indexOf(m) + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text">' + m[1] + '</span></div></div>';
+              }).join("");
+            };
+            // Like WhatsApp Web: the header and newest message show first, the earlier messages a moment later.
+            render(chats[name].messages.slice(-1));
+            setTimeout(function () { render(chats[name].messages); }, 400);
             main.querySelector("footer [contenteditable]").textContent = "";
           }
           document.getElementById("pane-side").innerHTML = Object.keys(chats).map(function (name) {
