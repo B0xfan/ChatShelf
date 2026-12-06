@@ -49,3 +49,9 @@
 - Not proven yet (needs John's real WhatsApp on the phone): that the page becomes one column, and that Back closes the chat.
 - Open for John: WhatsApp's own Status, Channels, Communities, Settings, Starred, Select chats and Log out sat in the top bar that is now hidden; Chat Shelf's menu does not have them yet.
 - Nit, not done: past about 6 accounts the bottom bar's slots get narrow.
+
+## Status 2026-12-06 15:10 CST
+- Found on John's phone: the 25% bigger text (pageZoom 1.25) laid WhatsApp out 440 wide with 352 on screen, so the right side was cut off. Fixed: once signed in, text size is the page's own scale (viewport initial-scale, locked), capped at 2x; Bigger stops at the cap. Accounts off screen go one column before they are shown.
+- Cloud run 47701252511 passed (Mac 47 tests, iPhone self-test 0 failed, incl. "page fits the screen"). Installed on John's iPhone.
+- Still to measure on the phone: layout report with the new build (phone was locked), and the open-chat screen (layout-report-chat.txt).
+- Phone-number chats not opening (Mac agent): another session is on it, branch fix/agent-open-chat.
