@@ -99,7 +99,7 @@ enum PhoneSelfTest {
         model.chatsHidden = false
         await js(model.pages[shop.id], "window.chatShelfTest.signIn()")
         check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
-        check("signed in, the chats get phone width", await viewport(model.pages[shop.id], becomes: AccountPage.phoneWidth))
+        check("signed in, the chats get phone width", await viewport(model.pages[shop.id], becomes: AccountPage.phoneViewport(AccountPage.phoneTextScale)))
 
         // One column, like the WhatsApp app
         // The page is looked up each time, not kept: a page still held here keeps its login store in use.
@@ -110,10 +110,11 @@ enum PhoneSelfTest {
         }
         // WhatsApp's two-column row has a minimum width of 748 (measured on John's phone); the test page copies it.
         // 1 point of slack: at 1.25 times the text size the page width is not a whole number (402 / 1.25 = 321.6).
+        // Measured on John's phone before this check: drawn with pageZoom, the page was 440 wide with only 352 on screen.
         let fits = await pageBecomes("innerWidth <= screen.width && document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth + 1")
         check("signed in, the page fits the screen", fits)
         if !fits { print("SELFTEST sizes:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("JSON.stringify([innerWidth, screen.width, document.documentElement.scrollWidth, document.querySelector('[data-cs-row]') && document.querySelector('[data-cs-row]').getBoundingClientRect().width])")) ?? "none") }
-        check("signed in, the text is drawn bigger", model.pages[shop.id]?.webView.pageZoom == AccountPage.phoneTextScale)
+        check("signed in, the text is drawn bigger", await pageBecomes("Math.abs(visualViewport.scale - \(AccountPage.phoneTextScale)) < 0.01"))
         check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-hide')"))
@@ -145,8 +146,11 @@ enum PhoneSelfTest {
 
         // Account menu
         model.setZoom(shop.id, TextSize.bigger(1))
-        check("text size is per account", model.pages[shop.id]?.webView.pageZoom == 1.15 * AccountPage.phoneTextScale
-              && model.pages[personal.id]?.webView.pageZoom == AccountPage.phoneTextScale)
+        let shopBigger = await viewport(model.pages[shop.id], becomes: AccountPage.phoneViewport(AccountPage.phoneScale(1.15)))
+        check("text size is per account", shopBigger
+              && (try? await model.pages[personal.id]?.webView.evaluateJavaScript("document.querySelector('meta[name=viewport]')?.content")) as? String
+                == AccountPage.phoneViewport(AccountPage.phoneTextScale))
+        check("big text sizes are capped at twice", AccountPage.phoneScale(3) == 2)
         model.move(shop.id, by: -1)
         check("Move Left", model.accounts.map(\.id) == [shop.id, personal.id])
         model.move(shop.id, by: -1)

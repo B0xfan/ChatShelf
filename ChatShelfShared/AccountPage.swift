@@ -41,7 +41,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     #if os(iOS)
     /// WhatsApp Web's text is sized for a computer; once signed in it is drawn this much bigger, closer to the WhatsApp app.
     /// Not on the sign-in page, which is laid out at computer width and would run off the screen.
-    static let phoneTextScale: CGFloat = 1.25
+    static let phoneTextScale = 1.25
+    /// Signed in, the text size is the page's own scale: pageZoom would lay the page out at screen width and draw it
+    /// wider than the screen. Capped at 2, past which too few points are left for WhatsApp's chat list.
+    static func phoneScale(_ zoom: Double) -> Double { min(zoom * phoneTextScale, 2) }
+    /// The page's width once signed in: the screen width divided by the scale (no width given, so WebKit works it out).
+    static func phoneViewport(_ scale: Double) -> String { "initial-scale=\(scale)" }
     private var signedIn = false
     #endif
 
@@ -99,7 +104,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     func setZoom(_ zoom: Double) {
         self.zoom = zoom
         #if os(iOS)
-        webView.pageZoom = zoom * (signedIn ? Self.phoneTextScale : 1)
+        webView.pageZoom = signedIn ? 1 : zoom
+        if signedIn { webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(true, '\(Self.phoneViewport(Self.phoneScale(zoom)))')") }
         #else
         webView.pageZoom = zoom
         #endif
@@ -125,7 +131,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             #if os(iOS)
             self.signedIn = signedIn
             setZoom(zoom)
-            webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(\(signedIn))")
+            if !signedIn { webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(false)") }
             #endif
         } else if let report = message.body as? [String: Any], report["type"] as? String == "view", let open = report["chat"] as? Bool {
             model?.setChatOpen(open, for: accountID)
@@ -235,16 +241,14 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return (try? await webView.evaluateJavaScript(script)) as? String ?? "no report"
     }
 
-    static let phoneWidth = "width=device-width, initial-scale=1"
     /// WhatsApp's sign-in page is cut off at phone width, so it gets computer width (shrunk to fit). Once signed in,
     /// the page goes back to phone width and is rearranged like the WhatsApp app: the chat list fills the screen,
     /// an open chat fills it with a back button. WhatsApp only makes this page for computers, so the two columns are
     /// found by where they sit, not by WhatsApp's changing class names.
     private static let phoneScript = #"""
     (() => {
-      const phone = '\#(phoneWidth)';
       // Phone width while loading, so WhatsApp's loading screen reads at normal size; the sign-in page switches to computer width.
-      let want = phone, on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
+      let phone = '\#(phoneViewport(1))', want = phone, on = false, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
       const html = document.documentElement;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
       const fit = () => {
@@ -380,7 +384,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         lastMain = main; lastKey = key;
       };
 
-      window.chatShelfPhone = (signedIn) => {
+      window.chatShelfPhone = (signedIn, viewport) => {
+        phone = viewport || phone;
         if (signedIn && !on) {
           find();   // usually fails at phone width; mark() then goes back to computer width and searches again
           on = true;
@@ -417,7 +422,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       // Accounts not on screen skip the work above and catch up when shown.
       document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
       // A width change (computer width for the search, phone width after) is searched again without waiting for a page change.
-      addEventListener('resize', () => { if (on && !queued) { queued = true; setTimeout(tick, 60); } });
+      // Also while the account is off screen, so it is already one column when first shown.
+      addEventListener('resize', () => { if (on) setTimeout(mark, 60); });
       new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
       send({ type: 'view', chat: false });
       fit();
