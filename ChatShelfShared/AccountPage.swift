@@ -260,15 +260,16 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           const box = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
             const name = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '')
               + [...e.attributes].filter(a => a.name.startsWith('data-cs')).map(a => '{' + a.name.slice(8) + '}').join('');
-            return [name, 'x' + Math.round(r.left), 'w' + Math.round(r.width), 'h' + Math.round(r.height), s.display, 'width:' + s.width, 'min:' + s.minWidth, 'max:' + s.maxWidth, 'font:' + s.fontSize, 'pad:' + s.paddingLeft + '/' + s.paddingRight, 'mar:' + s.marginLeft + '/' + s.marginRight,
-              s.visibility !== 'visible' ? s.visibility : '', s.opacity !== '1' ? 'op:' + s.opacity : ''].join(' '); };
+            return [name, 'x' + Math.round(r.left), 'y' + Math.round(r.top), 'w' + Math.round(r.width), 'h' + Math.round(r.height), s.display, 'width:' + s.width, 'min:' + s.minWidth, 'max:' + s.maxWidth, 'font:' + s.fontSize, 'pad:' + s.paddingLeft + '/' + s.paddingRight, 'mar:' + s.marginLeft + '/' + s.marginRight,
+              s.visibility !== 'visible' ? s.visibility : '', s.opacity !== '1' ? 'op:' + s.opacity : '', s.position !== 'static' ? s.position : '', s.overflow !== 'visible' ? 'clip:' + s.overflow : ''].join(' '); };
           const main = document.getElementById('main');
           const under = (top, depth) => !top || depth < 0 ? [] : [...top.children].flatMap(c => [' '.repeat(5 - depth) + box(c) + ' text:' + (c.children.length ? '' : c.textContent.length)].concat(under(c, depth - 1)));
           const media = main ? [...main.querySelectorAll('img, video, canvas')].filter(m => m.getBoundingClientRect().width > 60 || m.tagName !== 'IMG').slice(-6).map(m =>
             [box(m), 'src:' + (m.currentSrc || m.src || '').split(':')[0], 'natural:' + (m.naturalWidth ?? m.videoWidth ?? m.width), 'ready:' + (m.complete ?? m.readyState),
              m.tagName === 'VIDEO' ? 'paused:' + m.paused + ' net:' + m.networkState + ' err:' + (m.error && m.error.code) + ' auto:' + m.autoplay + ' muted:' + m.muted + ' inline:' + m.playsInline : '',
-             'top:' + (() => { const r = m.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40)); return t === m ? 'self' : t ? box(t) : 'none'; })(),
-             'bg:' + [m.parentElement, m.parentElement && m.parentElement.parentElement].map(a => a ? getComputedStyle(a).backgroundImage.slice(0, 8) : '').join(',')].join(' ')) : [];
+             'top:' + (() => { const r = m.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || !r.width) return 'off'; const t = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40)); return t === m ? 'self' : t ? box(t) : 'none'; })(),
+             'bg:' + [m.parentElement, m.parentElement && m.parentElement.parentElement].map(a => a ? getComputedStyle(a).backgroundImage.slice(0, 8) : '').join(','),
+             '\n   up: ' + [1, 2, 3, 4, 5].map(i => { let a = m; for (let k = 0; k < i && a; k++) a = a.parentElement; return a ? box(a) : ''; }).join('\n       ')].join(' ')) : [];
           const rowOf = (sel) => { const out = []; for (let n = main && main.querySelector(sel); n && n !== main; n = n.parentElement) out.push(box(n)); return out; };
           const side = document.getElementById('main') || document.getElementById('pane-side');
           const chain = [];
@@ -319,7 +320,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; z-index: 1 !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
-        html.cs-one img[data-cs-fit], html.cs-one video[data-cs-fit] { object-fit: cover; }
+        /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
+           the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
+           nothing in a message is wider than its row; pictures keep their shape when narrowed. */
+        html.cs-one.cs-chat #main [role=row] > div > div > div > div { padding-left: 14px !important; padding-right: 14px !important; }
+        html.cs-one.cs-chat #main [role=row] * { max-width: 100% !important; }
+        html.cs-one.cs-chat #main [role=row] :is(img, video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
         html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }
@@ -399,17 +405,6 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             if (name && !name.hasAttribute('data-cs-name')) name.setAttribute('data-cs-name', '');
           }
           return;
-        }
-        // Photos, GIFs and videos are sized for a computer (330 wide) and ran off the right side: each box too wide gets the room left on screen.
-        // Every box around it is checked: on the phone the GIF's boxes ran off while the picture inside had no size yet.
-        for (const media of main ? main.querySelectorAll('img:not([data-cs-seen]), video:not([data-cs-seen])') : []) {
-          for (let n = media; n && n !== main; n = n.parentElement) {
-            const r = n.getBoundingClientRect();
-            if (r.right <= innerWidth + 1) continue;
-            n.setAttribute('data-cs-fit', '');
-            n.style.setProperty('max-width', Math.max(0, innerWidth - r.left - 8) + 'px', 'important');
-          }
-          if (media.getBoundingClientRect().width > 0) media.setAttribute('data-cs-seen', '');   // checked again until it has a size
         }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
