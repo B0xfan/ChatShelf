@@ -46,6 +46,17 @@ enum ChatReader {
       const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
       return header ? (header.getAttribute("title") || header.textContent || "").trim() : null;
     }
+    // A chat just opened shows its header and newest message before the earlier ones: wait until the
+    // message count holds still for 0.8 s (at most 4 s), so a read gets the whole history WhatsApp shows.
+    async function settled() {
+      let last = -1;
+      for (let i = 0, still = 0; i < 40 && still < 8; i++) {
+        const now = document.querySelectorAll("#main [data-pre-plain-text]").length;
+        still = now === last ? still + 1 : 0;
+        last = now;
+        await sleep(100);
+      }
+    }
     async function open(chat) {
       const list = rows();
       if (!list) { return notReady; }
@@ -70,7 +81,7 @@ enum ChatReader {
         target.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true }));
       }
       for (let i = 0; i < 50; i++) {
-        if (openName() === name) { return { name: name }; }
+        if (openName() === name) { await settled(); return { name: name }; }
         await sleep(100);
       }
       return fail("invalid", "could not open the chat \\"" + name + "\\".");
