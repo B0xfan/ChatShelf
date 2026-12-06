@@ -52,12 +52,13 @@ enum FakePage {
           }
           document.getElementById("pane-side").innerHTML = Object.keys(chats).map(function (name) {
             var c = chats[name], last = c.messages[c.messages.length - 1][1];
-            return '<div role="listitem"><div tabindex="-1"><span dir="auto" title="' + name + '">' + name + '</span>' +
+            return '<div role="listitem"><div tabindex="-1"><div class="cell"><span dir="auto" title="' + name + '">' + name + '</span>' +
               '<span title="' + last + '">' + last + '</span>' +
-              (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div>';
+              (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div></div>';
           }).join("");
-          Array.prototype.forEach.call(document.querySelectorAll("#pane-side [role=listitem]"), function (row) {
-            row.addEventListener("click", function () { openChat(row.querySelector("span[title]").getAttribute("title")); });
+          // Like WhatsApp Web: the open-chat handler sits on an inner cell, below the row's tabindex wrapper, and reacts to mousedown.
+          Array.prototype.forEach.call(document.querySelectorAll("#pane-side .cell"), function (cell) {
+            cell.addEventListener("mousedown", function () { openChat(cell.querySelector("span[title]").getAttribute("title")); });
           });
         </script>
         <script>
