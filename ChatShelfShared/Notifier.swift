@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import UserNotifications
 
 /// Shows WhatsApp Web's alerts as Mac notifications. Permission is asked the first time one
@@ -31,9 +31,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         super.init()
         guard live else { return }
         UNUserNotificationCenter.current().delegate = self
+        // Reply from a notification types into the chat, which only the Mac can do.
+        #if os(macOS)
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: Self.messageCategory, actions: [Self.replyAction], intentIdentifiers: []),
         ])
+        #endif
     }
 
     func post(_ notice: WebNotification, for account: Account, sound: Bool, kind: Kind = .message) {

@@ -1,6 +1,19 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import Combine
 import WebKit
+
+/// What a page reports to the app that owns it: the Mac's ShelfModel or the iPhone's PhoneModel.
+@MainActor
+protocol PageOwner: AnyObject {
+    func setUnread(_ count: Int, for id: UUID)
+    func setSignedIn(_ signedIn: Bool, for id: UUID)
+    func pageNotified(_ notice: WebNotification, from id: UUID)
+    func pageLoaded(_ id: UUID, failed: Bool)
+}
 
 /// One account's WhatsApp Web page, in its own WebKit data store.
 @MainActor
@@ -9,7 +22,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     let dataStoreID: UUID
     let webView: WKWebView
     private let mode: RunMode
-    private weak var model: ShelfModel?
+    private weak var model: PageOwner?
     private var titleWatch: AnyCancellable?
     /// Pages finished loading, counted for the self-test.
     private(set) var loads = 0
@@ -19,7 +32,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private var fakeName: String
     private var fakeUnread: Int
 
-    init(account: Account, mode: RunMode, model: ShelfModel, fakeUnread: Int = 0) {
+    init(account: Account, mode: RunMode, model: PageOwner, fakeUnread: Int = 0) {
         accountID = account.id
         dataStoreID = account.dataStoreID
         self.mode = mode
@@ -33,6 +46,11 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         let scripts = WKUserContentController()
         scripts.addUserScript(WKUserScript(source: Bridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.userContentController = scripts
+        #if os(iOS)
+        // WhatsApp Web is made for a computer: lay it out at computer width and shrink it to the phone's width.
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
+        configuration.allowsInlineMediaPlayback = true
+        #endif
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = WebAddress.userAgent
         webView.allowsBackForwardNavigationGestures = false
@@ -81,7 +99,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         if let report = message.body as? [String: Any], report["type"] as? String == "signin", let signedIn = report["signedIn"] as? Bool {
             model?.setSignedIn(signedIn, for: accountID)
         } else if let notice = WebNotification(body: message.body) {
-            model?.received(notice, from: accountID)
+            model?.pageNotified(notice, from: accountID)
         }
     }
 
@@ -97,7 +115,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             return .allow
         }
         if mode == .real, ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") {
-            NSWorkspace.shared.open(url)
+            Self.openOutside(url)
         }
         return .cancel
     }
@@ -157,13 +175,24 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if mode == .real, let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            NSWorkspace.shared.open(url)
+            Self.openOutside(url)
         }
         return nil
     }
 
-    // MARK: Files: the paperclip opens a file picker, and downloads go to the Downloads folder
+    /// Opens a link in the person's browser (or Mail, Phone).
+    private static func openOutside(_ url: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #else
+        UIApplication.shared.open(url)
+        #endif
+    }
 
+    // MARK: Files: the paperclip opens a file picker, and downloads go to the Downloads folder
+    // (on iPhone, WebKit shows its own picker, and downloads go to Files › On My iPhone › Chat Shelf)
+
+    #if os(macOS)
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
         guard mode == .real else { return nil }
@@ -173,6 +202,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         let response = if let window = webView.window { await panel.beginSheetModal(for: window) } else { panel.runModal() }
         return response == .OK ? panel.urls : nil
     }
+    #endif
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         download.delegate = self
@@ -183,8 +213,13 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
+        #if os(macOS)
+        let realFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        #else
+        let realFolder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        #endif
         let folder = mode == .real
-            ? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            ? realFolder
             : FileManager.default.temporaryDirectory.appendingPathComponent("ChatShelf-downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = Self.freeFile(named: suggestedFilename, in: folder, taken: savedDownloads)

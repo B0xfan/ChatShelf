@@ -432,6 +432,10 @@ final class ShelfModel: ObservableObject {
     }
 }
 
+extension ShelfModel: PageOwner {
+    func pageNotified(_ notice: WebNotification, from id: UUID) { received(notice, from: id) }
+}
+
 extension Notification.Name {
     static let chatShelfShowWindow = Notification.Name("ChatShelfShowWindow")
 }

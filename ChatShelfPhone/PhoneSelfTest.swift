@@ -1,0 +1,160 @@
+import UIKit
+import WebKit
+
+/// Test runs on the simulator, against the local pretend WhatsApp page only. Never loads WhatsApp or a real login.
+///   --selftest          runs the checks, prints each one and quits (exit code 1 on any failure)
+///   --shots <screen>    sets up one screen for a screenshot: main, dark, add, signin, settings, hidden, empty
+@MainActor
+enum PhoneSelfTest {
+    static func runIfAsked(_ model: PhoneModel) async {
+        guard model.mode == .test else { return }
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--selftest") {
+            let failures = await run(model)
+            await model.cleanUpTestRun()
+            exit(failures == 0 ? 0 : 1)
+        }
+        if let index = arguments.firstIndex(of: "--shots"), arguments.indices.contains(index + 1) {
+            await shot(arguments[index + 1], model)
+        }
+    }
+
+    private static var failures = 0
+
+    private static func check(_ name: String, _ ok: Bool) {
+        if !ok { failures += 1 }
+        print("SELFTEST \(ok ? "PASS" : "FAIL"): \(name)")
+    }
+
+    /// Waits up to 5 seconds for something the page does on its own time.
+    private static func eventually(_ test: () -> Bool) async -> Bool {
+        for _ in 0..<50 {
+            if test() { return true }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return test()
+    }
+
+    private static func js(_ page: AccountPage?, _ script: String) async {
+        _ = try? await page?.webView.evaluateJavaScript(script)
+    }
+
+    /// Adds an account and waits for its pretend page, then sets its unread count.
+    private static func add(_ name: String, _ kind: AccountKind, _ color: AccountColor, _ model: PhoneModel, unread: Int = 0) async -> Account {
+        let account = try! model.addAccount(name: name, kind: kind, color: color)
+        _ = await eventually { (model.pages[account.id]?.loads ?? 0) > 0 }
+        if unread > 0 { await js(model.pages[account.id], "window.chatShelfTest.setUnread(\(unread))") }
+        return account
+    }
+
+    static func run(_ model: PhoneModel) async -> Int {
+        failures = 0
+        // Two accounts, the second with 3 unread on its pretend page.
+        let personal = await add("Personal", .personal, .green, model)
+        let shop = await add("Playa Pages", .business, .teal, model, unread: 3)
+
+        check("kind's own color is saved as none", model.state.book.account(personal.id)?.color == nil && model.state.book.account(shop.id)?.color == nil)
+        check("each account has its own login store", personal.dataStoreID != shop.dataStoreID)
+        check("the new account shows", model.selected?.id == shop.id)
+        check("unread count read from the page title",
+              await eventually { model.unreadCount(shop.id) == 3 })
+        await js(model.pages[shop.id], "window.chatShelfTest.setUnread(7)")
+        check("unread count follows the page", await eventually { model.unreadCount(shop.id) == 7 })
+
+        // Alerts
+        let before = model.notifier.posted.count
+        await js(model.pages[shop.id], "window.chatShelfTest.notify('Ana', 'Hi')")
+        check("a message alert is posted", await eventually { model.notifier.posted.count == before + 1 })
+        check("the page sees permission granted", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("window.chatShelfTest.permission()")) as? String == "granted")
+        model.setQuiet(true)
+        let held = model.heldBack
+        await js(model.pages[shop.id], "window.chatShelfTest.notify('Ana', 'Quiet')")
+        check("Quiet holds alerts back", await eventually { model.heldBack == held + 1 } && model.notifier.posted.count == before + 1)
+        model.setQuiet(false)
+        model.setMuted(shop.id, true)
+        await js(model.pages[shop.id], "window.chatShelfTest.notify('Ana', 'Muted')")
+        check("a muted account doesn't alert", await eventually { model.heldBack == held + 2 } && model.notifier.posted.count == before + 1)
+        model.setMuted(shop.id, false)
+
+        // Signed out and back in
+        check("the pretend page reports signed in", await eventually { !model.signedOut.contains(shop.id) })
+        let posted = model.notifier.posted.count
+        await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
+        check("sign-out shows the sign-in help", await eventually { model.signedOut.contains(shop.id) })
+        check("sign-out sends one notice", model.notifier.posted.count == posted + 1 && model.notifier.posted.last?.kind == .notice)
+        await js(model.pages[shop.id], "window.chatShelfTest.signIn()")
+        check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
+
+        // Hide chats when leaving
+        model.leaving()
+        check("chats are covered when leaving", model.chatsHidden)
+        model.chatsHidden = false
+        model.setHideWhenLeaving(false)
+        model.leaving()
+        check("the setting turned off leaves chats showing", !model.chatsHidden)
+        model.setHideWhenLeaving(true)
+
+        // Account menu
+        model.setZoom(shop.id, TextSize.bigger(1))
+        check("text size is per account", model.pages[shop.id]?.webView.pageZoom == 1.15 && model.pages[personal.id]?.webView.pageZoom == 1)
+        model.move(shop.id, by: -1)
+        check("Move Left", model.accounts.map(\.id) == [shop.id, personal.id])
+        model.move(shop.id, by: -1)
+        check("Move Left at the start does nothing", model.accounts.map(\.id) == [shop.id, personal.id])
+        model.setColor(shop.id, .orange)
+        model.setKind(shop.id, to: .personal)
+        try? model.rename(shop.id, to: "  Shop  ")
+        let saved = model.file.load()
+        check("changes are saved", saved.book.account(shop.id)?.color == .orange && saved.book.account(shop.id)?.kind == .personal
+              && saved.book.account(shop.id)?.name == "Shop" && saved.book.account(shop.id)?.zoom == 1.15 && saved.hideWhenLeaving)
+        check("an empty name is refused", (try? model.rename(shop.id, to: "  ")) == nil)
+
+        // Links
+        let page = model.pages[shop.id]!
+        let outside = await page.webView(page.webView, decidePolicyFor: FakeAction(url: URL(string: "https://example.com/")!))
+        check("outside links don't open in the page", outside == .cancel)
+        check("PhoneTheme initials", PhoneTheme.initials("Playa Pages") == "PP" && PhoneTheme.initials("personal") == "P")
+
+        // Remove
+        await model.remove(shop.id)
+        check("remove takes the account and its page away", model.state.book.account(shop.id) == nil && model.pages[shop.id] == nil)
+        check("remove deletes its login store", model.state.pendingStoreRemovals.isEmpty)
+        check("the other account shows", model.selected?.id == personal.id)
+
+        print("SELFTEST DONE: \(failures) failed")
+        return failures
+    }
+
+    /// Sets up one screen for a screenshot and leaves it showing.
+    static func shot(_ screen: String, _ model: PhoneModel) async {
+        guard screen != "empty" else { return }
+        let personal = await add("Personal", .personal, .green, model, unread: screen == "dark" ? 1 : 0)
+        let shop = await add("Playa Pages", .business, .teal, model, unread: screen == "dark" ? 0 : 3)
+        model.select(screen == "dark" || screen == "signin" ? shop.id : personal.id)
+        switch screen {
+        case "dark":
+            model.setAppearance(.dark)
+            model.setZoom(shop.id, 1.25)
+        case "add":
+            model.addPreset = "Playa Pages"
+            model.sheet = .add
+        case "signin":
+            _ = await eventually { !model.signedOut.contains(shop.id) }
+            await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
+        case "settings":
+            model.sheet = .settings
+        case "hidden":
+            model.chatsHidden = true
+        default:
+            break
+        }
+    }
+}
+
+private final class FakeAction: WKNavigationAction {
+    private let fakeRequest: URLRequest
+    init(url: URL) { fakeRequest = URLRequest(url: url); super.init() }
+    override var request: URLRequest { fakeRequest }
+    override var targetFrame: WKFrameInfo? { nil }
+    override var shouldPerformDownload: Bool { false }
+}

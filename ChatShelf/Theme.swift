@@ -32,18 +32,7 @@ enum Theme {
         return Color(nsColor: nsColor(color))
     }
 
-    /// Six tile colors, each a step apart in lightness as well as hue (L* 51, 48, 45, 40, 36, 30), all keeping
-    /// the white W at 4.3:1 or better and standing off the dark sidebar (L* 15).
-    static func nsColor(_ color: AccountColor) -> NSColor {
-        switch color {
-        case .green: return NSColor(hex: 0x1F8A5B)
-        case .blue: return NSColor(hex: 0x2F6FD0)
-        case .orange: return NSColor(hex: 0xA8520C)
-        case .teal: return NSColor(hex: 0x0F6B63)
-        case .graphite: return NSColor(hex: 0x55555B)
-        case .purple: return NSColor(hex: 0x53309C)
-        }
-    }
+    static func nsColor(_ color: AccountColor) -> NSColor { NSColor(hex: color.hex) }
 
     /// A colored dot for the Color menu. Not a template image, so the menu keeps its color.
     static func swatch(_ color: AccountColor) -> NSImage {

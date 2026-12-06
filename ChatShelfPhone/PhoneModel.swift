@@ -1,0 +1,193 @@
+import UIKit
+import WebKit
+
+/// The iPhone app's state: accounts, their pages, unread counts, Quiet and the settings.
+/// The iPhone's version of the Mac's ShelfModel, without agents, the Dock, the menu bar or login items.
+@MainActor
+final class PhoneModel: ObservableObject, PageOwner {
+    enum Sheet: String, Identifiable { case add, settings; var id: String { rawValue } }
+
+    @Published private(set) var state: ShelfState
+    @Published private(set) var unread: [UUID: Int] = [:]
+    @Published private(set) var failedLoads: Set<UUID> = []
+    /// Accounts whose page shows WhatsApp's sign-in screen. Cleared once the chat list shows.
+    @Published private(set) var signedOut: Set<UUID> = []
+    @Published var chatsHidden = false
+    @Published var sheet: Sheet?
+    @Published var renaming: Account?
+    @Published var removing: Account?
+
+    let mode: RunMode
+    let file: ShelfFile
+    let notifier: Notifier
+    private(set) var pages: [UUID: AccountPage] = [:]
+    /// Alerts Quiet, Mute or the alerts switch held back (for the self-test).
+    private(set) var heldBack = 0
+    /// Test runs only: the unread count each fake page starts with.
+    var fakeUnread: [UUID: Int] = [:]
+    /// Screenshots only: the name the Add sheet starts with.
+    var addPreset: String?
+
+    init(mode: RunMode, file: ShelfFile, notifier: Notifier) {
+        self.mode = mode
+        self.file = file
+        self.notifier = notifier
+        state = file.load()
+        notifier.onOpen = { [weak self] id in self?.select(id) }
+    }
+
+    var accounts: [Account] { state.book.accounts }
+    var selected: Account? { state.book.selected }
+    func unreadCount(_ id: UUID) -> Int { unread[id] ?? 0 }
+
+    /// Creates every account's page so unread counts keep updating while another account shows.
+    func start() async {
+        for storeID in state.pendingStoreRemovals where !accounts.contains(where: { $0.dataStoreID == storeID }) {
+            await removeStore(storeID)
+        }
+        state.pendingStoreRemovals.removeAll { id in accounts.contains { $0.dataStoreID == id } }
+        for account in accounts { page(for: account) }
+    }
+
+    @discardableResult
+    func page(for account: Account) -> AccountPage {
+        if let page = pages[account.id] { return page }
+        let page = AccountPage(account: account, mode: mode, model: self, fakeUnread: fakeUnread[account.id] ?? 0)
+        pages[account.id] = page
+        page.load()
+        return page
+    }
+
+    // MARK: Accounts
+
+    func select(_ id: UUID) {
+        state.book.select(id)
+        save()
+    }
+
+    @discardableResult
+    func addAccount(name: String, kind: AccountKind, color: AccountColor) throws -> Account {
+        let account = try state.book.add(name: name, kind: kind)
+        // The kind's own color is kept as "none", so changing the kind later changes the color with it, as on the Mac.
+        if color != account.tileColor { state.book.setColor(account.id, color) }
+        save()
+        page(for: account)
+        return account
+    }
+
+    func rename(_ id: UUID, to name: String) throws {
+        try state.book.rename(id, to: name)
+        if let account = state.book.account(id) { pages[id]?.renamed(account.name) }
+        save()
+    }
+
+    func setKind(_ id: UUID, to kind: AccountKind) { state.book.setKind(id, to: kind); save() }
+    func setMuted(_ id: UUID, _ muted: Bool) { state.book.setMuted(id, muted); save() }
+    func setColor(_ id: UUID, _ color: AccountColor?) { state.book.setColor(id, color); save() }
+
+    func setZoom(_ id: UUID, _ zoom: Double) {
+        state.book.setZoom(id, zoom)
+        pages[id]?.webView.pageZoom = state.book.account(id)?.zoom ?? 1
+        save()
+    }
+
+    /// Move Left (-1) and Move Right (+1). Nothing happens at the ends.
+    func move(_ id: UUID, by step: Int) {
+        guard let target = state.book.neighbor(of: id, step) else { return }
+        state.book.move(id, to: target)
+        save()
+    }
+
+    func reload(_ id: UUID) { pages[id]?.reload() }
+
+    /// Takes the account off the shelf and deletes its saved login. Other accounts are untouched.
+    func remove(_ id: UUID) async {
+        guard let account = state.book.remove(id) else { return }
+        pages.removeValue(forKey: id)?.tearDown()
+        unread[id] = nil
+        failedLoads.remove(id)
+        signedOut.remove(id)
+        state.pendingStoreRemovals.append(account.dataStoreID)
+        save()
+        await removeStore(account.dataStoreID)
+    }
+
+    private func removeStore(_ storeID: UUID) async {
+        // WebKit refuses while a page still uses the store, so give it a moment and try again.
+        for attempt in 0..<4 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 500_000_000 * UInt64(attempt)) }
+            guard (try? await WKWebsiteDataStore.remove(forIdentifier: storeID)) != nil else { continue }
+            state.pendingStoreRemovals.removeAll { $0 == storeID }
+            save()
+            return
+        }
+        NSLog("Chat Shelf: will retry deleting a removed account's data next launch")
+    }
+
+    // MARK: What the pages report
+
+    func setUnread(_ count: Int, for id: UUID) {
+        guard state.book.account(id) != nil, unread[id] != count else { return }
+        unread[id] = count
+    }
+
+    func pageLoaded(_ id: UUID, failed: Bool) {
+        guard failedLoads.contains(id) != failed else { return }
+        if failed { failedLoads.insert(id) } else { failedLoads.remove(id) }
+    }
+
+    func pageNotified(_ notice: WebNotification, from id: UUID) {
+        guard let account = state.book.account(id) else { return }
+        guard NotificationGate.shouldPost(state), !account.muted else {
+            heldBack += 1
+            return
+        }
+        notifier.post(notice, for: account, sound: NotificationGate.shouldPlaySound(state))
+    }
+
+    /// Accounts seen signed in since launch.
+    private var wasSignedIn: Set<UUID> = []
+
+    /// One alert when a signed-in account gets signed out, even during Quiet or Mute (silent then): a signed-out
+    /// account gets no messages at all. A new account starting on the sign-in screen isn't news, so no alert.
+    func setSignedIn(_ signedIn: Bool, for id: UUID) {
+        guard let account = state.book.account(id) else { return }
+        if signedIn { wasSignedIn.insert(id) }
+        guard signedOut.contains(id) == signedIn else { return }
+        guard !signedIn else {
+            signedOut.remove(id)
+            return
+        }
+        signedOut.insert(id)
+        guard state.notificationsOn, wasSignedIn.contains(id), let notice = WebNotification(body: [
+            "title": "\(account.name) is signed out of WhatsApp",
+            "body": "Open Chat Shelf and sign in again with Log in with phone number.",
+            "tag": "signed-out",
+        ]) else { return }
+        notifier.post(notice, for: account, sound: state.soundOn && !account.muted && !state.quiet, kind: .notice)
+    }
+
+    // MARK: Settings
+
+    func setQuiet(_ on: Bool) { state.quiet = on; save() }
+    func setNotifications(_ on: Bool) { state.notificationsOn = on; save() }
+    func setSound(_ on: Bool) { state.soundOn = on; save() }
+    func setAppearance(_ choice: AppearanceChoice) { state.appearance = choice; save() }
+    func setHideWhenLeaving(_ on: Bool) { state.hideWhenLeaving = on; save() }
+
+    /// Called as Chat Shelf leaves the screen, before iPhone takes the app switcher's picture.
+    func leaving() {
+        if state.hideWhenLeaving { chatsHidden = true }
+    }
+
+    private func save() {
+        do { try file.save(state) } catch { NSLog("Chat Shelf: couldn't save the account list: \(error.localizedDescription)") }
+    }
+
+    /// Test runs only: deletes every account and the throwaway shelf file.
+    func cleanUpTestRun() async {
+        guard mode == .test else { return }
+        for account in accounts { await remove(account.id) }
+        try? FileManager.default.removeItem(at: file.directory)
+    }
+}
