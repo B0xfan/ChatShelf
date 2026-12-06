@@ -46,11 +46,11 @@ enum ChatReader {
       const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
       return header ? (header.getAttribute("title") || header.textContent || "").trim() : null;
     }
-    // A chat just opened shows its header and newest message before the earlier ones: wait until the
-    // message count holds still for 0.8 s (at most 4 s), so a read gets the whole history WhatsApp shows.
+    // A chat just opened shows its header and newest message before the earlier ones: wait until there is
+    // more than one message and the count holds still for 0.8 s (at most 4 s), so a read gets the whole history WhatsApp shows.
     async function settled() {
       let last = -1;
-      for (let i = 0, still = 0; i < 40 && still < 8; i++) {
+      for (let i = 0, still = 0; i < 40 && (still < 8 || last <= 1); i++) {
         const now = document.querySelectorAll("#main [data-pre-plain-text]").length;
         still = now === last ? still + 1 : 0;
         last = now;
@@ -81,7 +81,7 @@ enum ChatReader {
         target.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true }));
       }
       for (let i = 0; i < 50; i++) {
-        if (openName() === name) { await settled(); return { name: name }; }
+        if (openName() === name) { return { name: name }; }
         await sleep(100);
       }
       return fail("invalid", "could not open the chat \\"" + name + "\\".");
@@ -104,6 +104,8 @@ enum ChatReader {
     const opened = await open(chat);
     if (opened.ok === false) { return opened; }
     if (op === "read") {
+      await settled();
+      if (openName() !== opened.name) { return fail("invalid", "the chat \\"" + opened.name + "\\" was closed while it was being read."); }
       return { chat: opened.name, messages: messages(limit) };
     }
     if (op === "draft") {

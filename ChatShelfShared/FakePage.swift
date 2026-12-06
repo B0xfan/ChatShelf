@@ -52,7 +52,7 @@ enum FakePage {
             };
             // Like WhatsApp Web: the header and newest message show first, the earlier messages a moment later.
             render(chats[name].messages.slice(-1));
-            setTimeout(function () { render(chats[name].messages); }, 400);
+            setTimeout(function () { if (main.querySelector("header span").getAttribute("title") === name) { render(chats[name].messages); } }, 400);
             main.querySelector("footer [contenteditable]").textContent = "";
           }
           document.getElementById("pane-side").innerHTML = Object.keys(chats).map(function (name) {
