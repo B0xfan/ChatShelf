@@ -138,6 +138,9 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "document.querySelector('#cs-gif img').parentElement.style.width = '400px'")
         check("a GIF box that grows later still fits", await pageBecomes("document.querySelectorAll('#cs-gif *').length > 2 && [...document.querySelectorAll('#cs-gif *')].every(n => n.getBoundingClientRect().right <= innerWidth + 1)"))
         check("messages use the phone's narrow side gutters", await pageBecomes("parseFloat(getComputedStyle(document.querySelector('#cs-gif > div > div > div > div')).paddingLeft) <= 16"))
+        // A GIF arrives as a silent video; like the WhatsApp app it plays by itself and loops.
+        await js(model.pages[shop.id], "document.querySelector('#cs-gif img').insertAdjacentHTML('afterend', '<video muted playsinline></video>')")
+        check("a GIF plays by itself and loops", await pageBecomes("document.querySelector('#cs-gif video').hasAttribute('data-cs-play') && document.querySelector('#cs-gif video').loop"))
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })

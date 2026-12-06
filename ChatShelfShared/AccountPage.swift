@@ -406,6 +406,14 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           }
           return;
         }
+        // Measured on John's phone: a GIF is a silent video WhatsApp Web leaves paused until tapped, and a never-started video shows white.
+        // Like the WhatsApp app, GIFs play by themselves and loop. Started once per video, so one paused by a tap stays paused.
+        for (const v of main ? main.querySelectorAll('[role=row] video:not([data-cs-play])') : []) {
+          if (!v.muted) continue;
+          v.setAttribute('data-cs-play', '');
+          v.loop = true;
+          v.play().catch(() => {});
+        }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
         const count = unread ? unread[1] : '';
