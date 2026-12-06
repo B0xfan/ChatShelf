@@ -147,9 +147,8 @@ enum PhoneSelfTest {
         // Account menu
         model.setZoom(shop.id, TextSize.bigger(1))
         let shopBigger = await viewport(model.pages[shop.id], becomes: AccountPage.phoneViewport(AccountPage.phoneScale(1.15)))
-        check("text size is per account", shopBigger
-              && (try? await model.pages[personal.id]?.webView.evaluateJavaScript("document.querySelector('meta[name=viewport]')?.content")) as? String
-                == AccountPage.phoneViewport(AccountPage.phoneTextScale))
+        let personalSame = (try? await model.pages[personal.id]?.webView.evaluateJavaScript("document.querySelector('meta[name=viewport]')?.content")) as? String
+        check("text size is per account", shopBigger && personalSame == AccountPage.phoneViewport(AccountPage.phoneTextScale))
         check("big text sizes are capped at twice", AccountPage.phoneScale(3) == 2)
         model.move(shop.id, by: -1)
         check("Move Left", model.accounts.map(\.id) == [shop.id, personal.id])

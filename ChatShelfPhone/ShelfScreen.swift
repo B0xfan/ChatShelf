@@ -144,7 +144,8 @@ struct PageMenu: View {
                     Button("\(Int((account.zoom * 100).rounded()))%") { model.setZoom(account.id, 1) }
                         .accessibilityLabel("Actual size")
                     Button("Bigger", systemImage: "textformat.size.larger") { model.setZoom(account.id, TextSize.bigger(model.zoom(account.id))) }
-                        .disabled(account.zoom >= TextSize.steps.last!)
+                        // Signed in, the page's scale stops at 2, so a bigger step would change nothing on screen.
+                        .disabled(account.zoom >= TextSize.steps.last! || AccountPage.phoneScale(account.zoom) >= 2)
                 }
                 .menuActionDismissBehavior(.disabled)
             }

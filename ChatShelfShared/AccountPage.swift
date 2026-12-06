@@ -46,7 +46,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     /// wider than the screen. Capped at 2, past which too few points are left for WhatsApp's chat list.
     static func phoneScale(_ zoom: Double) -> Double { min(zoom * phoneTextScale, 2) }
     /// The page's width once signed in: the screen width divided by the scale (no width given, so WebKit works it out).
-    static func phoneViewport(_ scale: Double) -> String { "initial-scale=\(scale)" }
+    /// Minimum and maximum too: after a pinch WebKit keeps the person's scale over a new initial one, so text size changes would stop working.
+    static func phoneViewport(_ scale: Double) -> String { "initial-scale=\(scale), minimum-scale=\(scale), maximum-scale=\(scale)" }
     private var signedIn = false
     #endif
 

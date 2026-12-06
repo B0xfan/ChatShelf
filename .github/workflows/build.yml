@@ -28,8 +28,8 @@ jobs:
       - name: Build the iPhone app
         run: |
           xcodebuild build -project ChatShelf.xcodeproj -scheme ChatShelfPhone -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tail -40
-          exit ${PIPESTATUS[0]}
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > build.log 2>&1
+          rc=$?; grep -E "error:" build.log | sort -u | head -20; tail -5 build.log; exit $rc
       - name: Self-test and screen pictures
         run: scripts/ios-check.sh "$(find dd/Build/Products -maxdepth 3 -name ChatShelfPhone.app | head -1)" ios-shots
       - uses: actions/upload-artifact@v4
