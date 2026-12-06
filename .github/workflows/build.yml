@@ -24,6 +24,7 @@ jobs:
         run: |
           xcodebuild build -project ChatShelf.xcodeproj -scheme ChatShelf -configuration Release -derivedDataPath rel \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tail -5
+          [ ${PIPESTATUS[0]} -eq 0 ] || exit 1
           ditto -c -k --keepParent rel/Build/Products/Release/ChatShelf.app ChatShelf-mac.zip
       - uses: actions/upload-artifact@v4
         with:

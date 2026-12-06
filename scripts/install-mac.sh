@@ -1,28 +1,33 @@
 #!/bin/zsh
-# Installs the Mac app from a green cloud run on John's Mac: download, sign, back up the live app, swap, reopen.
+# Installs the Mac app from a green cloud run on John's Mac: download, sign, move the live app to the backups, put the new one in, reopen.
 # Usage: scripts/install-mac.sh <run-id>. No compiling here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-RUN="$1"
-[[ "$(gh run view "$RUN" -R B0xfan/ChatShelf --json conclusion -q .conclusion)" == success ]] || { echo "run $RUN is not green"; exit 1; }
+RUN="${1:?usage: scripts/install-mac.sh <run-id>}"
+read -r CONCLUSION SHA BRANCH <<< "$(gh run view "$RUN" -R B0xfan/ChatShelf --json conclusion,headSha,headBranch -q '"\(.conclusion) \(.headSha) \(.headBranch)"')"
+[[ "$CONCLUSION" == success ]] || { echo "run $RUN is not green"; exit 1; }
+echo "installing run $RUN: $BRANCH ${SHA:0:7}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 gh run download "$RUN" -R B0xfan/ChatShelf -n mac-app -D "$WORK"
 ditto -x -k "$WORK/ChatShelf-mac.zip" "$WORK"
-APP="$WORK/ChatShelf.app"
-# Same certificate and entitlements as before, so macOS keeps the app's data container and permissions.
-cp Config/ChatShelf.entitlements "$WORK/ent.plist"
+# Same certificate and entitlements (from the built commit) as before, so macOS keeps the app's data container and permissions.
+git fetch -q origin "$SHA"
+git show "$SHA:Config/ChatShelf.entitlements" > "$WORK/ent.plist"
 /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$WORK/ent.plist"
 codesign --force --options runtime --timestamp=none --entitlements "$WORK/ent.plist" \
-  --sign "Apple Development: jhesch@gmail.com (5K7N774Q68)" "$APP"
-codesign --verify --strict "$APP"
-LIVE="/Applications/Chat Shelf.app"
+  --sign "Apple Development: jhesch@gmail.com (5K7N774Q68)" "$WORK/ChatShelf.app"
+codesign --verify --strict "$WORK/ChatShelf.app"
+LIVE="/Applications/Chat Shelf.app" NEW="/Applications/.Chat Shelf.new.app"
+BACKUP=~/Backups/ChatShelf/"Chat Shelf-$(date +%Y%m%d-%H%M%S).app"
 mkdir -p ~/Backups/ChatShelf
-ditto "$LIVE" ~/Backups/ChatShelf/"Chat Shelf-$(date +%Y%m%d-%H%M).app"
+rm -rf "$NEW"
+ditto "$WORK/ChatShelf.app" "$NEW"   # copied in full before the live app is touched
 osascript -e 'quit app "Chat Shelf"'
 for i in $(seq 30); do pgrep -f "Chat Shelf.app/Contents/MacOS/ChatShelf$" >/dev/null || break; sleep 0.5; done
-pgrep -f "Chat Shelf.app/Contents/MacOS/ChatShelf$" >/dev/null && { echo "Chat Shelf did not quit; nothing changed"; exit 1; }
-rm -rf "$LIVE"
-ditto "$APP" "$LIVE"
+pgrep -f "Chat Shelf.app/Contents/MacOS/ChatShelf$" >/dev/null && { rm -rf "$NEW"; echo "Chat Shelf did not quit; nothing changed"; exit 1; }
+# Two renames, so an agent that relaunches the app in between never finds a half-copied bundle.
+mv "$LIVE" "$BACKUP"
+mv "$NEW" "$LIVE" || { mv "$BACKUP" "$LIVE"; echo "swap failed; the old app is back"; exit 1; }
 open "$LIVE"
-echo "installed from run $RUN"
+echo "installed; old app kept at $BACKUP"
