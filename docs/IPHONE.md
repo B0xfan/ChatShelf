@@ -23,3 +23,9 @@
 - Installed on John's iPhone 16 Pro Max (Release build, version 0.1 build 1).
 - Not checked yet: WhatsApp's real sign-in page on the phone (button label, fit) and how long alerts keep coming after leaving the app. Both need John's own use.
 - Xcode Cloud: the App Store Connect key sees no Chat Shelf app or Xcode Cloud product (only Audrey Mail, Dateline, Daymark).
+
+## Status 2026-12-06 13:40 CST
+- John: sign-in stuck at "Logging in" after typing the code in WhatsApp; code boxes ran off the right edge.
+- Fix (commit 42a8898): while an account is signing in, leaving the app asks iPhone for ~30 s grace time so the page can finish linking; WhatsApp's page is forced to computer width.
+- Cloud run 47690842785 passed (Mac and iPhone self-test 0 failed). Installed on John's iPhone.
+- Not proven yet: whether iPhone keeps WhatsApp's page connected during the grace time. Needs John's real sign-in.
