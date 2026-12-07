@@ -4,6 +4,7 @@ import Foundation
 /// There is deliberately no command that sends a message: John presses send himself.
 enum AgentCommands {
     static let accountParam = AgentCommand.Param(name: "account", help: "the account's name or id (not needed with only one account)")
+    static let chatParam = AgentCommand.Param(name: "chat", required: true, help: "the chat's name as `chats list` shows it, or a phone number with its + country code, such as \"+506 8734 9268\". A number with no chat in the list loads the account's WhatsApp page again to open it")
 
     static let all: [AgentCommand] = [
         AgentCommand(name: "status", summary: "List the WhatsApp accounts in Chat Shelf with their unread counts.",
@@ -21,19 +22,19 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
-        AgentCommand(name: "chats read", summary: "Open a chat and return its latest text messages. This shows that chat in its account and marks it read, as when John clicks it.",
-                     params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `chats list` shows it"),
+        AgentCommand(name: "chats read", summary: "Open a chat and return its latest text messages and any reply waiting in its message box (draft). This shows that chat in its account and marks it read, as when John clicks it.",
+                     params: [accountParam, chatParam,
                               .init(name: "limit", kind: .integer, help: "at most this many of the latest messages (default 30)")],
                      example: "chatshelf chats read --account \"Surf Shop\" --chat \"Ana\" --json",
                      log: { _, result in "Read the chat with \(result["chat"] ?? "")" }) { args, model in
-            var result = try await ChatReader.run("read", on: page(args, model).webView, chat: args.required("chat"),
+            var result = try await ChatReader.inChat("read", on: page(args, model), chat: args.required("chat"),
                                                   limit: args.int("limit", default: 30))
             result["ok"] = nil
             return result
         },
-        AgentCommand(name: "reply draft", summary: "Open a chat and type a reply into its message box for John to check and send. It is never sent. Fails if the box already has text.",
-                     params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `chats list` shows it"),
-                              .init(name: "text", required: true, help: "the reply. Line breaks become spaces")],
+        AgentCommand(name: "reply draft", summary: "Open a chat, or start a new one with a phone number, and type a reply into its message box for John to check and send. It is never sent. Fails if the box already has text, or if the number is not on WhatsApp.",
+                     params: [accountParam, chatParam,
+                              .init(name: "text", required: true, help: "the reply. Line breaks stay line breaks (typed like Shift+Enter, never Enter)")],
                      example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"Yes, the board is ready.\" --json",
                      log: { _, result in "Typed a reply in \(result["chat"] ?? "") · waiting for you to press Send" }) { args, model in
             let account = try account(args, model)
@@ -124,7 +125,8 @@ enum AgentCommands {
 
     /// How long the CLI waits for an answer: `wait` gets its own timeout plus a margin.
     static func answerWithin(_ command: String, _ values: [String: String]) -> Int {
-        command == "wait" ? (Int(values["timeout"] ?? "") ?? 300) + 30 : 60
+        // A chat opened by phone number loads WhatsApp again first, which can take up to 45 s.
+        command == "wait" ? (Int(values["timeout"] ?? "") ?? 300) + 30 : ["chats read", "reply draft"].contains(command) ? 120 : 60
     }
 
     static func short(_ id: UUID) -> String { String(id.uuidString.prefix(8)).lowercased() }

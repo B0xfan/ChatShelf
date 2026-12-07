@@ -8,8 +8,9 @@ import WebKit
 enum ChatReader {
     /// Runs one operation ("list", "read" or "draft") in the page, in its own script world,
     /// apart from WhatsApp's own scripts.
-    static func run(_ op: String, on webView: WKWebView, chat: String = "", text: String = "", limit: Int = 30) async throws -> JSONObject {
-        let result = try await webView.callAsyncJavaScript(script, arguments: ["op": op, "chat": chat, "text": text, "limit": limit],
+    /// With `here` (a chat's name), "read" and "draft" use the open chat, only if it is still that one, instead of opening one.
+    static func run(_ op: String, on webView: WKWebView, chat: String = "", text: String = "", limit: Int = 30, here: String = "") async throws -> JSONObject {
+        let result = try await webView.callAsyncJavaScript(script, arguments: ["op": op, "chat": chat, "text": text, "limit": limit, "here": here],
                                                            in: nil, contentWorld: .defaultClient)
         guard let object = result as? JSONObject else { throw AgentError.invalid("the page gave no answer") }
         if object["ok"] as? Bool == false {
@@ -18,6 +19,80 @@ enum ChatReader {
         }
         return object
     }
+
+    /// Runs "read" or "draft" in a chat. A chat given as a phone number with its + country code that the chat list
+    /// doesn't show is opened first at WhatsApp's send?phone= address (the page loads again), which types and sends nothing.
+    static func inChat(_ op: String, on page: AccountPage, chat: String, text: String = "", limit: Int = 30) async throws -> JSONObject {
+        do {
+            return try await run(op, on: page.webView, chat: chat, text: text, limit: limit)
+        } catch let error as AgentError where error.code == "not_found" {
+            guard let digits = WebAddress.phoneDigits(chat) else { throw error }
+            // The page loads again, so never while John has a reply half typed in the chat he has open.
+            if (try? await page.webView.callAsyncJavaScript(typing, arguments: [:], in: nil, contentWorld: .defaultClient)) as? Bool == true {
+                throw AgentError(code: "busy", message: "the open chat's message box has text, maybe John is typing. Opening \(chat) would load WhatsApp again and lose it. Nothing was changed.", exit: 1)
+            }
+            let opened = try await openNumber(digits, on: page)
+            return try await run(op, on: page.webView, chat: chat, text: text, limit: limit, here: opened)
+        }
+    }
+
+    private static let typing = """
+    const box = document.querySelector('#main footer [contenteditable="true"]');
+    return !!box && !!(box.innerText || "").trim();
+    """
+
+    /// Loads WhatsApp's chat with the number and answers the name its header shows.
+    private static func openNumber(_ digits: String, on page: AccountPage) async throws -> String {
+        let webView = page.webView
+        // Marks the page showing now, so the wait below only looks at the one that loads next.
+        _ = try? await webView.callAsyncJavaScript("document.chatShelfOldPage = true", arguments: [:], in: nil, contentWorld: .defaultClient)
+        page.openChat(phone: digits)
+        var shown = "", held = 0
+        for _ in 0..<90 {   // up to 45 s: WhatsApp Web loads again from the start
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let state = (try? await webView.callAsyncJavaScript(openState, arguments: ["number": digits], in: nil, contentWorld: .defaultClient)) as? String ?? ""
+            if state.hasPrefix("open:") { return String(state.dropFirst(5)) }
+            if state == "touched" {
+                throw AgentError(code: "busy", message: "John used the WhatsApp page while the chat with +\(digits) was opening. Nothing was typed.", exit: 1)
+            }
+            if state.hasPrefix("other:") {
+                throw AgentError.invalid("WhatsApp opened \(state.dropFirst(6)) instead of +\(digits). Nothing was typed.")
+            }
+            if state == "signed_out" {
+                throw AgentError(code: "signed_out", message: "this account is signed out of WhatsApp: it shows the QR code. John needs to link it again in Chat Shelf.", exit: 1)
+            }
+            // A box with a button that stays 15 s is WhatsApp's answer, such as "Phone number shared via url is invalid.";
+            // its "Starting chat" box is gone well before that.
+            held = state.hasPrefix("box:") && state == shown ? held + 1 : 0
+            shown = state
+            if held >= 30 {
+                throw AgentError.notFound("WhatsApp could not open a chat with +\(digits). It says: \"\(state.dropFirst(4))\" The number may not be on WhatsApp. Nothing was typed.")
+            }
+        }
+        // Not "not_ready": that code is retried, and every try would load WhatsApp again.
+        throw AgentError(code: "timeout", message: "WhatsApp did not open a chat with +\(digits) within 45 seconds. Nothing was typed. Try again in a few minutes.", exit: 1)
+    }
+
+    private static let openState = """
+    if (document.chatShelfOldPage) { return "old"; }
+    // A click or key press by John on the new page means the chat that opens may be one he chose.
+    if (document.chatShelfTouched === undefined) {
+      document.chatShelfTouched = false;
+      for (const type of ["pointerdown", "keydown"]) {
+        document.addEventListener(type, (e) => { if (e.isTrusted) { document.chatShelfTouched = true; } }, true);
+      }
+    }
+    if (document.chatShelfTouched) { return "touched"; }
+    if (document.querySelector('\(Bridge.signedOutSelector)')) { return "signed_out"; }
+    const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
+    const name = header ? (header.getAttribute("title") || header.textContent || "").trim() : "";
+    if (name && document.querySelector('#main footer [contenteditable="true"]')) {
+      // A saved contact shows its name; a header that is a number must be this number.
+      return /^\\+/.test(name) && name.replace(/\\D/g, "") !== number ? "other:" + name : "open:" + name;
+    }
+    const box = Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => d.querySelector("button"));
+    return box ? "box:" + (box.innerText || "").replace(/\\s+/g, " ").trim() : "";
+    """
 
     static let script = """
     const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -57,6 +132,9 @@ enum ChatReader {
         await sleep(100);
       }
     }
+    // A number with its + country code also matches a chat WhatsApp shows under that number written another way.
+    const number = /^\\+[\\d\\s().-]+$/.test(chat.trim()) ? chat.replace(/\\D/g, "") : "";
+    const sameNumber = (name) => !!number && /^\\+/.test(name.trim()) && name.replace(/\\D/g, "") === number;
     async function open(chat) {
       const list = rows();
       if (!list) { return notReady; }
@@ -64,10 +142,12 @@ enum ChatReader {
       // Whole names only: a partial match could put a reply in the wrong person's chat.
       let matches = named.filter((m) => m.name === chat);
       if (!matches.length) { matches = named.filter((m) => m.name.toLowerCase() === chat.toLowerCase()); }
+      if (!matches.length) { matches = named.filter((m) => sameNumber(m.name)); }
       if (!matches.length) {
         const shown = openName();
-        if (shown && shown.toLowerCase() === chat.toLowerCase()) { return { name: shown }; }
-        return fail("not_found", "no chat named \\"" + chat + "\\" in the chats WhatsApp shows. Run `chatshelf chats list`.");
+        if (shown && (shown.toLowerCase() === chat.toLowerCase() || sameNumber(shown))) { return { name: shown }; }
+        return fail("not_found", "no chat named \\"" + chat + "\\" in the chats WhatsApp shows. Run `chatshelf chats list`, " +
+          "or give a phone number with its + country code to start a new chat.");
       }
       if (matches.length > 1) {
         return fail("invalid", "more than one chat is named \\"" + chat + "\\". Nothing was opened.");
@@ -101,15 +181,18 @@ enum ChatReader {
       if (!list) { return notReady; }
       return { chats: list.map(rowInfo).filter((c) => c.name).slice(0, limit), open: openName() };
     }
-    const opened = await open(chat);
+    const composer = () => document.querySelector('#main footer [contenteditable="true"]');
+    const opened = here ? (openName() === here && !document.chatShelfTouched ? { name: here }
+      : fail("busy", "the chat \\"" + here + "\\" was closed or John used the page while it opened. Nothing was typed.")) : await open(chat);
     if (opened.ok === false) { return opened; }
     if (op === "read") {
       await settled();
       if (openName() !== opened.name) { return fail("invalid", "the chat \\"" + opened.name + "\\" was closed while it was being read."); }
-      return { chat: opened.name, messages: messages(limit) };
+      const draft = composer() ? (composer().innerText || "").replace(/\\n+$/, "") : "";
+      return { chat: opened.name, messages: messages(limit), draft: draft };
     }
     if (op === "draft") {
-      const box = document.querySelector('#main footer [contenteditable="true"]');
+      const box = composer();
       if (!box) { return fail("not_ready", "the message box in \\"" + opened.name + "\\" was not found. Nothing was typed."); }
       if ((box.innerText || "").trim()) {
         return fail("busy", "the message box in \\"" + opened.name + "\\" already has text, maybe John is typing. Nothing was changed.");
@@ -122,13 +205,21 @@ enum ChatReader {
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      document.execCommand("insertText", false, text);
+      // A line break goes in as the Shift+Enter kind ("insertLineBreak"), never as Enter or a key press: Enter sends in WhatsApp.
+      const lines = text.split("\\n");
+      for (let i = 0; i < lines.length && sentCount() === before; i++) {
+        if (i > 0) { document.execCommand("insertLineBreak"); }
+        if (lines[i]) { document.execCommand("insertText", false, lines[i]); }
+      }
       await sleep(150);
+      if (sentCount() !== before) {
+        return fail("sent", "WhatsApp sent a message while the reply was being typed in \\"" + opened.name + "\\". Do not try again; tell John.");
+      }
       const typed = (box.innerText || "").replace(/\\s+/g, " ").trim();
       if (!typed.includes(text.replace(/\\s+/g, " ").trim())) {
         return fail("invalid", "the reply did not appear in the message box of \\"" + opened.name + "\\".");
       }
-      return { chat: opened.name, drafted: true, sent: sentCount() !== before };
+      return { chat: opened.name, drafted: true, sent: false };
     }
     return fail("usage", "unknown operation " + op);
     """

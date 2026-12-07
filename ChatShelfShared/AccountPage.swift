@@ -107,6 +107,14 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         }
     }
 
+    /// Opens WhatsApp's chat with a phone number (digits only) at its send?phone= address. The whole page loads again.
+    func openChat(phone digits: String) {
+        switch mode {
+        case .real: webView.load(URLRequest(url: WebAddress.chat(phone: digits)))
+        case .test: webView.loadHTMLString(FakePage.html(name: fakeName, unread: fakeUnread, phone: digits), baseURL: FakePage.baseURL)
+        }
+    }
+
     func reload() {
         // The fake test page is built from text, so a plain reload would ask the network for its web address. Load it again instead.
         if mode == .test || webView.url == nil { load() } else { webView.reload() }

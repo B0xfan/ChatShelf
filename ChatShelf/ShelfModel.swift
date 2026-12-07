@@ -234,10 +234,11 @@ final class ShelfModel: ObservableObject {
     /// Types a reply into a chat's message box. Agents and the notification's Reply both come here.
     /// Refuses ("busy") when the box already has text. Nothing is ever sent.
     func typeReply(_ raw: String, chat: String, in account: Account) async throws -> JSONObject {
-        // shortcut: line breaks become spaces, because a typed line break can count as Enter (send) in WhatsApp. Upgrade if real multi-line drafts are needed.
-        let text = raw.components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ")
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw AgentError.usage("--text is empty") }
-        var result = try await ChatReader.run("draft", on: page(for: account).webView, chat: chat, text: text)
+        // Line breaks are kept; the page types them the way Shift+Enter does, never as Enter (which sends).
+        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines).joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw AgentError.usage("--text is empty") }
+        var result = try await ChatReader.inChat("draft", on: page(for: account), chat: chat, text: text)
         result["ok"] = nil
         return result
     }
