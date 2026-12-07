@@ -39,12 +39,17 @@ enum Bridge {
         if (screen === "in" && document.getElementById("pane-side")) { return; }
         var now = document.getElementById("pane-side") ? "in" : (document.querySelector('\(signedOutSelector)') ? "out" : "");
         if (now && now !== screen) { screen = now; send({ type: "signin", signedIn: now === "in" }); }
-        // On iPhone, WhatsApp can open on its "Download WhatsApp" page instead of the sign-in page: skip it, once per load.
-        if (!now && !continued) {
+        // On iPhone, WhatsApp can open on its "Download WhatsApp" page instead of the sign-in page: skip it.
+        // Only before the first sign-in screen (not on a signed-in page missing its list), and once per app run, so it can't loop.
+        if (!now && screen !== "in" && !continued) {
           var skip = Array.prototype.find.call(document.querySelectorAll("a, button, [role=button]"), function (b) {
-            return /^\\s*continu\\S* (to|a|para( o)?) whatsapp web\\s*$/i.test(b.textContent);
+            return /^\\s*continu\\S*\\s+(to|a|para(\\s+o)?)\\s+whatsapp\\s+web\\s*$/i.test(b.textContent);
           });
-          if (skip) { continued = true; skip.click(); }
+          if (skip) {
+            continued = true;
+            try { if (sessionStorage.chatShelfSkipped) { return; } sessionStorage.chatShelfSkipped = "1"; } catch (e) {}
+            skip.click();
+          }
         }
       }).observe(document, { childList: true, subtree: true });
       try {
