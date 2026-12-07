@@ -126,7 +126,7 @@ enum PhoneSelfTest {
               el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
               el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [t], bubbles: true, cancelable: true })); })()
             """)
-        check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.querySelector('[data-cs-leave=under] #pane-side')"))
+        check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.getElementById('pane-side').closest('[data-cs-leave=under]')"))
         check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
         check("the open chat replaces the list once the slide ends",
               await pageBecomes("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
@@ -147,7 +147,7 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         // The chat is closed in WhatsApp only after it has slid away, so it still shows its messages while leaving.
-        check("back slides the chat off the list, still showing it", await pageBecomes("!!document.querySelector('[data-cs-leave=over] #main')"))
+        check("back slides the chat off the list, still showing it", await pageBecomes("!!document.getElementById('main') && !!document.getElementById('main').closest('[data-cs-leave=over]')"))
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
         // Checked again after the moment in which a tap's late reopen could have fired.
         try? await Task.sleep(nanoseconds: 600_000_000)

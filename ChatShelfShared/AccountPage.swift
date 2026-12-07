@@ -443,9 +443,19 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const slide = (to) => {
         const from = shown;
         shown = to;
+        // Turned around mid-slide: the same slide runs back from where it is, instead of both screens jumping.
+        if (to === leaving && moves.length) {
+          const flip = leaving.getAttribute('data-cs-leave') === 'under' ? 'over' : 'under';
+          leaving.removeAttribute('data-cs-leave');
+          leaving = from;
+          from.setAttribute('data-cs-leave', flip);
+          moves.forEach(a => a.reverse());
+          return;
+        }
         moves.forEach(a => a.cancel()); moves = [];
         if (leaving) { leaving.removeAttribute('data-cs-leave'); leaving = null; }
-        if (!from || from.parentElement !== row || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        // A closed side panel WhatsApp has emptied has nothing to show sliding off.
+        if (!from || from.parentElement !== row || !from.textContent.trim() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const kids = [...row.children], ahead = kids.indexOf(to) > kids.indexOf(from);
         leaving = from;
         from.setAttribute('data-cs-leave', ahead ? 'under' : 'over');
@@ -457,7 +467,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         moves[0].onfinish = () => {
           const done = moves;
           moves = [];
-          if (leaving) leaving.removeAttribute('data-cs-leave');
+          leaving.removeAttribute('data-cs-leave');
           leaving = null;
           mark();
           done.forEach(a => a.cancel());
@@ -475,7 +485,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return name ? (name.getAttribute('title') || name.textContent || '').trim() : '';
       };
       // Escape is WhatsApp's own way to close a chat, so it stops counting new messages there as read.
-      let closedAt = 0;
+      let closedAt = 0, closing = 0;
       const closeChat = () => {
         closedAt = Date.now();
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -483,7 +493,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         setView('list');
         // After the slide, so the chat leaving the screen still shows its messages, not WhatsApp's empty panel.
         // Not if another chat was opened in the meantime.
-        setTimeout(() => {
+        clearTimeout(closing);
+        closing = setTimeout(() => {
           if (view !== 'list') return;
           document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
           // If WhatsApp ignored Escape, its chat menu has Close chat.
@@ -534,6 +545,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         const icon = document.querySelector('[data-icon^="new-chat"], [aria-label="New chat"], [title="New chat"], [aria-label="Nuevo chat"], [title="Nuevo chat"]');
         const button = icon && (icon.closest('button, [role=button]') || icon);
         if (!button) return false;
+        clearTimeout(closing);   // a chat still sliding away stays open rather than the Escape shutting the new chat drawer
         setView('list');
         button.click();
         return true;
@@ -559,6 +571,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       // Tapping the chat that is already open (if Escape didn't close it) shows it again.
       document.addEventListener('click', (e) => {
         if (on && view === 'list' && e.target.closest && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]')) {
+          clearTimeout(closing);   // tapped while the last chat slides away: its close is not sent, so it cannot shut this one
           // Not if Back was pressed in the meantime: that chat stays closed.
           const at = Date.now();
           setTimeout(() => { if (closedAt < at && document.getElementById('main')) setView('chat'); }, 400);
