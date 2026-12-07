@@ -427,6 +427,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return row;
       };
       const paneOf = (el) => { while (el && el.parentElement !== row) el = el.parentElement; return el; };
+      // Measured on John's phone: Archived (like Starred) opens in a box before the list's. It holds something only while open;
+      // WhatsApp's own back arrow in it empties it again.
+      const drawerOf = () => { const kids = [...row.children]; return kids.slice(0, kids.indexOf(paneOf(document.getElementById('pane-side')))).find(c => c.tagName !== 'HEADER' && c.textContent.trim()); };
 
       const mark = () => {
         const side = document.getElementById('pane-side'), main = document.getElementById('main');
@@ -443,9 +446,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // A panel WhatsApp opens beside the chat (contact info, search, media) shows full screen; its own close button ends it.
         const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => c.childElementCount && c.textContent.trim());
         html.classList.toggle('cs-panel', !!panel);
-        // Measured on John's phone: Archived (like Starred) opens in a box before the list's, which had stayed hidden.
-        // It shows full screen while it holds something; WhatsApp's own back arrow in it empties it again.
-        const kids = [...row.children], drawer = !chat && kids.slice(0, kids.indexOf(list)).find(c => c.tagName !== 'HEADER' && c.textContent.trim());
+        // An open drawer shows full screen.
+        const drawer = !chat && drawerOf();
         const keep = panel || chat || drawer || list;
         if (keep !== shown) slide(keep);
         // Marks are only written when missing: WhatsApp's page changes many times a second.
@@ -551,7 +553,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         clearTimeout(closing);
         closing = setTimeout(() => {
           if (view !== 'list') return;
-          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+          // Escape would also shut an open drawer (a chat opened from Archived goes back to Archived), so then only the menu below.
+          if (!drawerOf()) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
           // If WhatsApp ignored Escape, its chat menu has Close chat.
           setTimeout(() => {
             const icon = document.getElementById('main') && document.querySelector('#main header [data-icon="menu"], #main header [aria-label="Menu"], #main header [title="Menu"]');
