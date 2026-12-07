@@ -374,6 +374,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
         html.cs-one #main header > div:last-child > div > div { margin-left: 2px !important; }
         html.cs-one #main header > div:last-child > div > div:has([data-icon*="search"], [aria-label="Search"], [aria-label="Buscar"]) { display: none !important; }
+        /* John's screenshot of a WhatsApp Business chat: its shop and labels buttons left the name no room at all. Only video and call
+           stay, as in the app (the menu stays hidden in place); a bar where neither is found keeps all its buttons. */
+        html.cs-one #main header > div:last-child > div:has(:is([data-icon*="video"], [data-icon*="call"], [aria-label*="call" i], [aria-label*="llamada" i]))
+          > div:not(:last-child):not(:has([data-icon*="video"], [data-icon*="call"], [aria-label*="call" i], [aria-label*="llamada" i])) { display: none !important; }
         #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 38px; min-width: 38px; padding: 0 7px;
           border-radius: 19px; color: #000; align-items: center; justify-content: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
         #cs-back span:empty { display: none; }
