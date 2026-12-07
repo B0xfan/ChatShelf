@@ -73,3 +73,10 @@
 - Measured in a one-to-one chat: each message row had WhatsApp's computer gutters (62 left, 57 right, 233 of 352 left) and the GIF box was 336 wide, so it ran off the right. Fixed (ccce489, review fixes 53acbbc): gutters 14 each side; a box holding a photo, GIF or video is never wider than its row, in CSS (the old one-time check missed a box that grew later). Self-test now builds the GIF like a real row and checks a box that grows later.
 - Cloud run 47708892113 passed (Mac green, iPhone 0 failed, the three new checks pass). Installed on John's iPhone.
 - Still open: GIF shows white (still picture loaded, visible, full opacity; the report now records each picture's top edge, position, clipping and five boxes around it). Group chats not checked with the 14-point gutter (WhatsApp may put sender photos there).
+
+## Status 2026-12-07 06:45 CST
+- GitHub stopped the private project's cloud runs (minutes used up). John said make it public: the email in the install script and a contact's name in these notes were removed first (both remain in old history); no passwords or keys anywhere. Public projects run the standard macOS machines free.
+- From John's WhatsApp app screenshot: a message, GIFs included, is at most 76% of the screen wide. Done (64a90fc).
+- GIF white: measured, it is a silent video WhatsApp Web leaves paused until tapped. GIFs now play by themselves and loop (6e468ab, review fixes acf9c71, f8264d1): a video with sound is left alone, a video note turned up stops repeating, a GIF the user tapped is not restarted.
+- Cloud run 47820615129 passed (iPhone 0 failed with the six new checks; Mac failed once on "remove deletes its data store", green on rerun with no Mac code changed: watch for it). Installed on John's iPhone (the launch failed, likely locked phone; John opens it himself).
+- Still open: John to check sizes and GIF on the phone; group chats not checked (sender photos in the gutter).
