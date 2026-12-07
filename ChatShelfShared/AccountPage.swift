@@ -337,22 +337,23 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
-        /* John's screenshot of the WhatsApp app: no bar, the messages run under floating glass buttons: a round Back, a small
-           photo and the name in bold, and video and call together in one pill (the menu goes; its choices are in contact info). */
-        html.cs-one #main { position: relative !important; }
-        html.cs-one #main header { position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important; z-index: 5 !important;
-          padding-left: var(--cs-back, 56px) !important; background: transparent !important; box-shadow: none !important; border: 0 !important; }
+        /* John's screenshot of the WhatsApp app: no white bar, glass buttons on the chat's own colour: a round Back, a small photo
+           and the name in bold, and video and call together in one pill (the menu goes; its choices are in contact info).
+           The bar stays above the messages rather than over them, so it never covers the first message or the date. */
+        html.cs-one #main header { padding-left: var(--cs-back, 56px) !important; background: #efeae2 !important; box-shadow: none !important; border: 0 !important; }
         html.cs-one #main header::before, html.cs-one #main header::after { display: none !important; }
         html.cs-one #main header > div:first-child > div:first-child, html.cs-one #main header > div:first-child > div:first-child * {
           width: 32px !important; height: 32px !important; min-width: 0 !important; }
         html.cs-one #main header > div:first-child > div:first-child { padding-right: 8px !important; }
-        html.cs-one #main header > div:first-child span[dir=auto] { font-weight: 600 !important; }
+        html.cs-one #main header > div:first-child span[title] { font-weight: 600 !important; }
         html.cs-one #main header > div:last-child > div { padding: 0 4px !important; border-radius: 999px !important; }
-        html.cs-one #main header > div:last-child > div > div:last-child { display: none !important; }
+        /* Out of sight but kept in place: closing a chat may still need its menu, which opens where the button is. */
+        html.cs-one #main header > div:last-child > div > div:last-child { position: absolute !important; right: 0 !important; opacity: 0 !important; pointer-events: none !important; }
         html.cs-one #main header > div:last-child > div, #cs-back { background: rgba(255,255,255,.6) !important; border: 1px solid rgba(255,255,255,.7) !important;
           -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8); box-shadow: 0 2px 10px rgba(0,0,0,.08) !important; }
-        @media (prefers-color-scheme: dark) { html.cs-one #main header > div:last-child > div, #cs-back {
-          background: rgba(32,44,51,.6) !important; border-color: rgba(255,255,255,.12) !important; color: #e9edef; } }
+        @media (prefers-color-scheme: dark) { html.cs-one #main header { background: #0b141a !important; }
+          html.cs-one #main header > div:last-child > div, #cs-back {
+          background: rgba(32,44,51,.6) !important; border-color: rgba(255,255,255,.12) !important; color: #e9edef !important; } }
         /* Measured on John's phone: the four buttons took 216 of 292 points and the name got none. Like the WhatsApp app,
            the name takes the room left; Search goes (in the app it is under contact info) and the buttons sit closer. */
         html.cs-one #main header > div:first-child, html.cs-one #main header > div:first-child > div:last-child {
