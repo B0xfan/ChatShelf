@@ -66,7 +66,7 @@ enum Shots {
                 Draft(time: at(899), account: ids[1], chat: "Casa Verde", text: "¡Recibido! Ya tengo su código. Le confirmo en un rato.",
                       english: "Got it! I have your code. I'll confirm in a bit.", theirText: "DY3VDA", theirTime: "14:58",
                       note: "Claim code DY3VDA. Approve it in the admin page first, then send this.",
-                      noteLink: URL(string: "https://example.com/admin"), agent: "Claude"),
+                      noteLink: URL(string: "https://playapages.com/admin"), agent: "Claude"),
                 Draft(time: at(895), account: ids[1], chat: "Limpiezas Sol", text: "Ya está, no tiene que hacer nada más. En un rato le mando el enlace para entrar.",
                       english: "You're all set, nothing else to do. I'll send you the sign-in link shortly.",
                       theirText: "No entiendo qué tengo que hacer con el código", theirEnglish: "I don't understand what I have to do with the code",

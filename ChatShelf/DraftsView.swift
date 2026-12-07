@@ -123,8 +123,9 @@ struct DraftCard: View {
     let draft: Draft
     let account: Account?
     let showEnglish: Bool
-    @State private var editing = false
     @State private var edited = ""
+
+    private var editing: Bool { model.editingDraft == draft.id }
 
     var body: some View {
         let sending = model.draftsSending.contains(draft.id)
@@ -188,19 +189,19 @@ struct DraftCard: View {
                 if editing {
                     Button("Save") {
                         model.editDraft(draft.id, text: edited)
-                        editing = false
+                        model.editingDraft = nil
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.personal)
                     .disabled(ShelfModel.cleanReply(edited).isEmpty)
-                    Button("Cancel") { editing = false }
+                    Button("Cancel") { model.editingDraft = nil }
                 } else {
                     Button(draft.stale ? "Send Anyway" : "Send") { Task { await model.sendDraft(draft.id) } }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.personal)
                     Button("Edit") {
                         edited = draft.text
-                        editing = true
+                        model.editingDraft = draft.id
                     }
                     Button("Discard") { model.discardDraft(draft.id) }
                     if sending {
@@ -243,7 +244,7 @@ struct DraftCard: View {
     @ViewBuilder
     private func english(_ text: String?) -> some View {
         if showEnglish, let text {
-            Text("English: \(text)")
+            Text("Helper's English: \(text)")
                 .font(.system(size: 13).italic())
                 .foregroundStyle(Theme.secondaryText)
                 .lineSpacing(3)
@@ -283,8 +284,8 @@ struct DraftStrip: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(border))
     }
 
-    /// "https://playapages.com/admin" reads "Open admin"; a bare site reads "Open playapages.com".
+    /// The whole address without "https://", so John always sees where it goes: "Open playapages.com/admin".
     static func label(_ url: URL) -> String {
-        "Open " + (url.pathComponents.last { $0 != "/" } ?? url.host ?? "link")
+        "Open " + (url.host ?? "") + (url.path == "/" ? "" : url.path)
     }
 }

@@ -25,7 +25,7 @@ jobs:
         timeout-minutes: 10
         run: |
           app="$(find dd/Build/Products/Debug -maxdepth 1 -name ChatShelf.app | head -1)"
-          [ -n "$app" ] && "$app/Contents/MacOS/ChatShelf" --shots "$PWD/mac-shots" | tail -3
+          if [ -n "$app" ]; then "$app/Contents/MacOS/ChatShelf" --shots "$PWD/mac-shots" | tail -3; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

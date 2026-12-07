@@ -411,7 +411,7 @@ enum SelfTest {
         let postedBefore = model.notifier.posted.count
         let firstWebView = model.pages[model.accounts[0].id]?.webView
         let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "¡Nos vemos a las 4!\n\nGracias",
-                                              "english": "See you at 4!\n\nThanks", "note": "Check the board first.", "note-link": "https://example.com/admin"])
+                                              "english": "See you at 4!\n\nThanks", "note": "Check the board first.", "note-link": "https://playapages.com/admin"])
         let typed = try? await firstWebView?.evaluateJavaScript("chatShelfTest.draft()") as? String
         let sentByPage = try? await firstWebView?.evaluateJavaScript("chatShelfTest.sent.length") as? Int
         let drafted = draft["result"] as? JSONObject
@@ -424,24 +424,27 @@ enum SelfTest {
                      "\(draft) typed \(typed ?? "nil") sent \(sentByPage ?? -1) \(String(describing: queued))")
         report.check("a draft notes the message it answers (their newest by default), the note and its link, and is saved",
                      queued?.theirText == "Thanks for the wax" && queued?.theirTime == "16:00" && queued?.note == "Check the board first."
-                     && queued?.noteLink?.absoluteString == "https://example.com/admin" && queued?.stale == false
+                     && queued?.noteLink?.absoluteString == "https://playapages.com/admin" && queued?.stale == false
                      && queued?.preview == "Thanks for the wax" && model.file.loadDrafts() == model.drafts, "\(String(describing: queued))")
         let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other", "their-text": "Gracias por la cera",
                                               "their-english": "Thanks for the wax"])
-        report.check("a newer draft for the same chat replaces the older one", (again["result"] as? JSONObject)?["replacedOlderDraft"] as? Bool == true
-                     && model.drafts.count == 1 && model.drafts.first?.text == "Other" && model.drafts.first?.theirText == "Gracias por la cera"
-                     && model.drafts.first?.theirTime == nil, "\(again)")
-        let badLink = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Hi", "note-link": "javascript:alert(1)"])
-        report.check("a note link that isn't a web address is refused", (badLink["error"] as? JSONObject)?["code"] as? String == "usage"
-                     && model.drafts.first?.text == "Other", "\(badLink)")
+        report.check("a newer draft for the same chat replaces the older one; They wrote is always their real newest message",
+                     (again["result"] as? JSONObject)?["replacedOlderDraft"] as? Bool == true && model.drafts.count == 1
+                     && model.drafts.first?.text == "Other" && model.drafts.first?.theirText == "Thanks for the wax"
+                     && model.drafts.first?.theirEnglish == "Thanks for the wax" && model.drafts.first?.theirTime == "16:00", "\(again)")
+        var dropped: [Bool] = []
+        for link in ["javascript:alert(1)", "https://playapages.com.evil.example/admin", "http://playapages.com/admin", "https://example.com/"] {
+            let reply = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Hi", "note-link": link])
+            dropped.append((reply["result"] as? JSONObject)?["noteLinkShown"] as? Bool == false && model.drafts.first?.noteLink == nil)
+        }
+        report.check("a note link to anywhere but https://playapages.com is dropped", dropped == [true, true, true, true], "\(dropped)")
         let agentNotice = model.notifier.posted.last
         report.check("an agent's draft gives one notification naming the agent, chat and account, and opens Drafts",
-                     model.notifier.posted.count == postedBefore + 2 && agentNotice?.notice.title == "Claude drafted a reply to Leo Surf"
+                     model.notifier.posted.count == postedBefore + 6 && agentNotice?.notice.title == "Claude drafted a reply to Leo Surf"
                      && agentNotice?.notice.body == "\(account) · waiting in Drafts" && agentNotice?.notice.tag.hasPrefix(Notifier.draftTag) == true
                      && agentNotice?.kind == .plain, "\(model.notifier.posted.count - postedBefore) \(agentNotice?.notice.title ?? "")")
-        let activity = model.activity.prefix(4).map { "\($0.agent)|\($0.what)|\($0.account)" }
-        report.check("Agent Activity lists what the agent did, newest first", activity == [
-            "Claude|Drafted a reply to Leo Surf · waiting in Drafts|\(account)", "Claude|Drafted a reply to Leo Surf · waiting in Drafts|\(account)",
+        let activity = model.activity.prefix(8).map { "\($0.agent)|\($0.what)|\($0.account)" }
+        report.check("Agent Activity lists what the agent did, newest first", activity == Array(repeating: "Claude|Drafted a reply to Leo Surf · waiting in Drafts|\(account)", count: 6) + [
             "Claude|Read the chat with Ana|\(account)", "Claude|Listed chats|\(account)",
         ] && model.file.loadActivity() == model.activity, "\(activity)")
         // During Quiet the agent's notification is held back like any other.
@@ -559,6 +562,10 @@ enum SelfTest {
         let afterStale: [String] = await js("chatShelfTest.sent") ?? []
         report.check("Send refuses when they wrote again after the draft, and shows the warning",
                      afterStale.count == 1 && model.drafts.first?.stale == true, "\(afterStale) \(String(describing: model.drafts.first))")
+        let _: Bool? = await js("chatShelfTest.incoming('Ana', 'Or 6?')")
+        await model.sendDraft(ana?.id ?? UUID())
+        let again: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send Anyway still refuses when they wrote yet again after the warning", again.count == 1 && model.drafts.count == 1, "\(again)")
         await model.sendDraft(ana?.id ?? UUID())
         let anyway: [String] = await js("chatShelfTest.sent") ?? []
         report.check("Send Anyway, once the warning shows, sends it", anyway.last == "See you at 4!" && model.drafts.isEmpty, "\(anyway)")
@@ -575,6 +582,9 @@ enum SelfTest {
 
         model.editDraft(leo2?.id ?? UUID(), text: "Edited\nreply")
         report.check("Edit changes the reply and saves it", model.drafts.first?.text == "Edited\nreply" && model.file.loadDrafts().first?.text == "Edited\nreply")
+        let replaced = await draft("Leo Surf", "Agent again")
+        report.check("an agent can't replace a draft John changed", replaced?.text == "Edited\nreply" && model.drafts.count == 1)
+        await model.sendDraft(leo2?.id ?? UUID()) // refuses once: "Ok!" came after the draft
         let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = 'John is typing'; true")
         let sentBefore = anyway.count + 1
         await model.sendDraft(leo2?.id ?? UUID())

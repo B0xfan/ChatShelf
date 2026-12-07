@@ -32,14 +32,14 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
-        AgentCommand(name: "reply draft", summary: "Put a reply on Chat Shelf's Drafts page for John to check and send. Nothing is typed into WhatsApp and nothing is sent: John reads it there and presses Send himself. Opens the chat first (or starts one with a phone number) to note their newest message, so Chat Shelf can warn John if they write again before he sends. A newer draft for the same chat replaces the older one. Give --english for a reply not in English and --their-english for a message not in English. Fails if the number is not on WhatsApp.",
+        AgentCommand(name: "reply draft", summary: "Put a reply on Chat Shelf's Drafts page for John to check and send. Nothing is typed into WhatsApp and nothing is sent: John reads it there and presses Send himself. Opens the chat first (or starts one with a phone number) to note their newest message, so Chat Shelf can warn John if they write again before he sends. A newer draft for the same chat replaces the older one. Give --english for a reply not in English and --their-english for their newest message when it is not in English. Fails if the number is not on WhatsApp.",
                      params: [accountParam, chatParam,
                               .init(name: "text", required: true, help: "the reply, as it will be sent. Line breaks stay line breaks"),
                               .init(name: "english", help: "the reply in English, when it is in another language, so John knows what it says"),
-                              .init(name: "their-text", help: "the message this reply answers (default: their newest message in the chat)"),
-                              .init(name: "their-english", help: "that message in English, when it is in another language"),
+                              .init(name: "their-text", help: "ignored, kept so older callers still work: the Drafts page always shows their newest message as read from the chat"),
+                              .init(name: "their-english", help: "their newest message in English, when it is in another language"),
                               .init(name: "note", help: "something John must do before sending, shown on the draft, such as \"Claim code DY3VDA. Approve it in the admin page first, then send this.\""),
-                              .init(name: "note-link", help: "a web address (https://...) the note's button opens, such as the admin page")],
+                              .init(name: "note-link", help: "a Playa Pages page (https://playapages.com/...) the note's button opens, such as the admin page. Other links are dropped")],
                      example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"¡Sí, la tabla está lista!\" --english \"Yes, the board is ready!\" --json",
                      log: { _, result in "Drafted a reply to \(result["chat"] ?? "") · waiting in Drafts" }) { args, model in
             try await model.draftReply(args, in: account(args, model))

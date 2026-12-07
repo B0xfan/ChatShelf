@@ -26,6 +26,8 @@ struct Draft: Codable, Equatable, Identifiable {
     var preview: String?
     /// They wrote again after the draft was made.
     var stale = false
+    /// John changed the reply himself: an agent can't replace it.
+    var editedByJohn = false
 }
 
 enum DraftQueue {
@@ -47,9 +49,17 @@ enum DraftQueue {
 
     /// From the chat list alone: the chat's last line changed since the draft and isn't John's own message.
     /// A chat no longer in the list says nothing.
+    /// A draft made while the chat's row wasn't readable says nothing either.
     static func newerInList(_ draft: Draft, rows: [[String: Any]]) -> Bool {
-        guard let row = rows.first(where: { $0["name"] as? String == draft.chat }) else { return false }
-        return row["mine"] as? Bool != true && (row["preview"] as? String ?? "") != (draft.preview ?? "")
+        guard let before = draft.preview, let row = rows.first(where: { $0["name"] as? String == draft.chat }) else { return false }
+        return row["mine"] as? Bool != true && (row["preview"] as? String ?? "") != before
+    }
+
+    /// The note's button only opens Playa Pages' own site over https; any other link is dropped.
+    static func allowedLink(_ raw: String) -> URL? {
+        guard let url = URL(string: raw), url.scheme?.lowercased() == "https", url.user == nil, url.port == nil,
+              let host = url.host?.lowercased(), ["playapages.com", "www.playapages.com"].contains(host) else { return nil }
+        return url
     }
 }
 

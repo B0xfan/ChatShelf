@@ -40,6 +40,8 @@ final class ShelfModel: ObservableObject {
     /// Drafts being sent now, and why a draft's last Send or Open Chat didn't work.
     @Published var draftsSending: Set<UUID> = []
     @Published var draftProblems: [UUID: String] = [:]
+    /// The draft John is editing; an agent can't replace it meanwhile.
+    @Published var editingDraft: UUID?
 
     let mode: RunMode
     let file: ShelfFile

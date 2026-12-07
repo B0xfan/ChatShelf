@@ -26,6 +26,16 @@ final class DraftsTests: XCTestCase {
         XCTAssertTrue(DraftQueue.newerInList(ana, rows: [["name": "Ana", "preview": "Hello?", "mine": false]]))
         XCTAssertFalse(DraftQueue.newerInList(ana, rows: [["name": "Ana", "preview": "On my way", "mine": true]]))
         XCTAssertFalse(DraftQueue.newerInList(ana, rows: [["name": "Leo", "preview": "Hello?"]]))
+        XCTAssertFalse(DraftQueue.newerInList(draft("Ana", account: UUID(), preview: nil), rows: [["name": "Ana", "preview": "Hello?"]]))
+    }
+
+    func testNoteLinksOnlyToPlayaPages() {
+        XCTAssertNotNil(DraftQueue.allowedLink("https://playapages.com/admin"))
+        XCTAssertNotNil(DraftQueue.allowedLink("https://www.playapages.com/claim/1"))
+        for bad in ["http://playapages.com/admin", "https://playapages.com.evil.example/", "https://evil.example/playapages.com",
+                    "https://user@playapages.com/", "javascript:alert(1)", "playapages.com"] {
+            XCTAssertNil(DraftQueue.allowedLink(bad), bad)
+        }
     }
 
     func testTimesAndSaving() throws {
