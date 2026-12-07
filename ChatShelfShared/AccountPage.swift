@@ -590,13 +590,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         return true;
       };
       // iPhone can spend the first tap on a chat as a mouse hover (WhatsApp changes the row on hover), so a chat took two taps.
+      // The list's buttons too: John could not open Archived.
       // A short tap on a chat is passed on as a click straight away instead. A tap that stops a scrolling list opens nothing.
       let touch = null, scrolled = 0;
       document.addEventListener('scroll', (e) => { if (e.target.closest && e.target.closest('#pane-side')) scrolled = Date.now(); }, { capture: true, passive: true });
       document.addEventListener('touchstart', (e) => {
         const p = e.touches[0];
         touch = on && e.touches.length === 1 && Date.now() - scrolled > 150 && e.target.closest
-          && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]') ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
+          && e.target.closest('#pane-side [role=listitem], #pane-side [role=row], [data-cs-pane]:not(#main) :is(button, [role=button]):not(#main *)')
+          ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
       }, { capture: true, passive: true });
       document.addEventListener('touchend', (e) => {
         const t = touch, p = e.changedTouches[0];

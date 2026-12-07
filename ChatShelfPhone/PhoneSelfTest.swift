@@ -130,12 +130,19 @@ enum PhoneSelfTest {
         check("signed in, the page shows only the chat list",
               await page("document.documentElement.classList.contains('cs-one') && document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('main').hasAttribute('data-cs-off') && document.getElementById('main').getBoundingClientRect().height > 0 && !document.documentElement.classList.contains('cs-search')"))
         // A finger tap, as on the phone: touches only, the page's own code turns it into the click.
-        await js(model.pages[shop.id], """
-            (() => { const el = document.querySelector('#pane-side [role=listitem] span[title]'), r = el.getBoundingClientRect();
-              const t = new Touch({ identifier: 1, target: el, clientX: r.left + 4, clientY: r.top + 4 });
-              el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
-              el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [t], bubbles: true, cancelable: true })); })()
-            """)
+        func tap(_ selector: String) async {
+            await js(model.pages[shop.id], """
+                (() => { const el = document.querySelector("\(selector)"), r = el.getBoundingClientRect();
+                  const t = new Touch({ identifier: 1, target: el, clientX: r.left + 4, clientY: r.top + 4 });
+                  el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
+                  el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [t], bubbles: true, cancelable: true })); })()
+                """)
+        }
+        // John could not open Archived, a button at the top of the chat list.
+        await js(model.pages[shop.id], "document.getElementById('pane-side').insertAdjacentHTML('afterbegin', '<div role=button id=cs-archived onclick=\\'this.dataset.done=1\\'>Archived</div>')")
+        await tap("#cs-archived")
+        check("a button in the chat list, like Archived, opens with one tap", await page("(() => { const a = document.getElementById('cs-archived'); const done = !!a && a.dataset.done === '1'; a && a.remove(); return done })()"))
+        await tap("#pane-side [role=listitem] span[title]")
         // WhatsApp puts the cursor in the message box while the chat is still off to the right; on John's phone that scrolled the chat 64 points left.
         // The cursor is put there in the same moment the slide is seen.
         check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.getElementById('pane-side').closest('[data-cs-leave=under]') && (document.querySelector('#main footer [contenteditable]').focus(), true)"))
