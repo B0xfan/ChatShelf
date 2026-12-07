@@ -32,6 +32,14 @@ final class ShelfModel: ObservableObject {
     @Published var shortcutTaken = false
     /// Window › Agent Activity, newest first, last 7 days. Saved next to the account list.
     @Published private(set) var activity: [ActivityEntry]
+    /// Replies agents drafted, waiting on the Drafts page, newest first. Saved next to the account list.
+    /// Changed only through DraftsModel.swift.
+    @Published var drafts: [Draft]
+    /// The Drafts page shows in place of the WhatsApp page. Choosing an account leaves it.
+    @Published var showingDrafts = false
+    /// Drafts being sent now, and why a draft's last Send or Open Chat didn't work.
+    @Published var draftsSending: Set<UUID> = []
+    @Published var draftProblems: [UUID: String] = [:]
 
     let mode: RunMode
     let file: ShelfFile
@@ -53,7 +61,12 @@ final class ShelfModel: ObservableObject {
         self.notifier = notifier
         state = file.load()
         activity = file.loadActivity()
+        drafts = file.loadDrafts()
         notifier.onOpen = { [weak self] id in self?.openFromNotification(id) }
+        notifier.onOpenDrafts = { [weak self] in
+            self?.showDrafts()
+            NotificationCenter.default.post(name: .chatShelfShowWindow, object: nil)
+        }
         notifier.onReply = { [weak self] id, chat, text in Task { await self?.replyFromNotification(text, chat: chat, in: id) } }
     }
 
@@ -106,6 +119,7 @@ final class ShelfModel: ObservableObject {
     }
 
     func select(_ id: UUID) {
+        showingDrafts = false
         state.book.select(id)
         save()
         if staleAfterWake.remove(id) != nil { pages[id]?.reload() }
@@ -167,6 +181,7 @@ final class ShelfModel: ObservableObject {
         staleAfterWake.remove(id)
         state.pendingStoreRemovals.append(account.dataStoreID)
         save()
+        if drafts.contains(where: { $0.account == id }) { setDrafts(drafts.filter { $0.account != id }) }
         updateDock()
         await removeStore(account.dataStoreID)
     }
@@ -213,7 +228,10 @@ final class ShelfModel: ObservableObject {
     func received(_ notice: WebNotification, from id: UUID, kind: Notifier.Kind = .message) {
         guard let account = state.book.account(id) else { return }
         // Agents waiting for a message hear of it even during Quiet, Mute or with notifications off.
-        if kind == .message { messageArrived(id, chat: notice.title) }
+        if kind == .message {
+            messageArrived(id, chat: notice.title)
+            if drafts.contains(where: { $0.account == id }) { Task { await checkDrafts() } }
+        }
         guard NotificationGate.shouldPost(state), !account.muted else {
             heldBack += 1
             return
@@ -221,22 +239,20 @@ final class ShelfModel: ObservableObject {
         notifier.post(notice, for: account, sound: NotificationGate.shouldPlaySound(state), kind: kind)
     }
 
-    /// One notification each time an agent types a reply, held back like any other.
-    func agentTyped(_ agent: String, chat: String, in id: UUID) {
+    /// One notification each time an agent drafts a reply, held back like any other. Clicking it opens Drafts.
+    func agentDrafted(_ agent: String, chat: String, in id: UUID) {
         guard let account = state.book.account(id), let notice = WebNotification(body: [
-            "title": "\(agent) typed a reply to \(chat)", "body": "\(account.name) · check it and press Send", "tag": "agent-\(chat)",
+            "title": "\(agent) drafted a reply to \(chat)", "body": "\(account.name) · waiting in Drafts", "tag": "\(Notifier.draftTag)\(chat)",
         ]) else { return }
         received(notice, from: id, kind: .plain)
     }
 
     // MARK: Typing replies (never sending)
 
-    /// Types a reply into a chat's message box. Agents and the notification's Reply both come here.
-    /// Refuses ("busy") when the box already has text. Nothing is ever sent.
+    /// Types a reply into a chat's message box: the notification's Reply, and Send on the Drafts page before it presses send.
+    /// Refuses ("busy") when the box already has text. Nothing is sent here.
     func typeReply(_ raw: String, chat: String, in account: Account) async throws -> JSONObject {
-        // Line breaks are kept; the page types them the way Shift+Enter does, never as Enter (which sends).
-        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines).joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = Self.cleanReply(raw)
         guard !text.isEmpty else { throw AgentError.usage("--text is empty") }
         var result = try await ChatReader.inChat("draft", on: page(for: account), chat: chat, text: text)
         result["ok"] = nil

@@ -37,7 +37,7 @@ enum AgentMCP {
                     "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                     "capabilities": ["tools": [:] as JSONObject],
                     "serverInfo": ["name": "chatshelf", "version": "1.0"],
-                    "instructions": "Read John's WhatsApp chats in Chat Shelf and type replies into a chat's message box. Nothing is ever sent: John checks each reply and presses send himself.",
+                    "instructions": "Read John's WhatsApp chats in Chat Shelf and draft replies. Drafts wait on Chat Shelf's Drafts page, not in WhatsApp's message box: John checks each one and presses Send himself. Give the English of a reply or message that isn't in English, and a note for anything John must do before sending.",
                 ] as JSONObject
             case "ping":
                 reply["result"] = [:] as JSONObject

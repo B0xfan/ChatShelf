@@ -19,6 +19,20 @@ jobs:
           code=${PIPESTATUS[0]}
           grep -E "FAIL" mac-test.log | head -20 || true   # the failing check names, which the tail above can cut off
           exit $code
+      # Off-screen pictures of every Mac screen (test mode: fake pages, throwaway files), to check a visual change.
+      - name: Mac screen pictures
+        if: always()
+        timeout-minutes: 10
+        run: |
+          app="$(find dd/Build/Products/Debug -maxdepth 1 -name ChatShelf.app | head -1)"
+          [ -n "$app" ] && "$app/Contents/MacOS/ChatShelf" --shots "$PWD/mac-shots" | tail -3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-shots
+          path: mac-shots
+          retention-days: 3
+          if-no-files-found: ignore
       # Unsigned Release app for installing on John's Mac; scripts/install-mac.sh signs and installs it.
       - name: Release app
         run: |

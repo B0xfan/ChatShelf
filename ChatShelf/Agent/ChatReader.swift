@@ -6,7 +6,7 @@ import WebKit
 /// these lookups fail with a clear "not_ready" or "invalid" error instead of guessing; update the selectors then.
 @MainActor
 enum ChatReader {
-    /// Runs one operation ("list", "read" or "draft") in the page, in its own script world,
+    /// Runs one operation ("list", "peek", "read" or "draft") in the page, in its own script world,
     /// apart from WhatsApp's own scripts.
     /// With `here` (a chat's name), "read" and "draft" use the open chat, only if it is still that one, instead of opening one.
     static func run(_ op: String, on webView: WKWebView, chat: String = "", text: String = "", limit: Int = 30, here: String = "") async throws -> JSONObject {
@@ -197,6 +197,14 @@ enum ChatReader {
       const list = rows();
       if (!list) { return notReady; }
       return { chats: list.map(rowInfo).filter((c) => c.name).slice(0, limit), open: openName() };
+    }
+    // For the Drafts page: the list as "list" gives it, plus whether the last message is John's own (it shows a sent tick).
+    // shortcut: the tick's icon names are WhatsApp's, not a public interface; if they change, John's own messages read as theirs.
+    if (op === "peek") {
+      const list = rows();
+      if (!list) { return notReady; }
+      return { chats: list.map((row) => Object.assign(rowInfo(row), {
+        mine: !!row.querySelector('[data-icon*="dblcheck"], [data-icon$="-check"], [data-icon="status-time"], [data-icon="msg-time"]') })) };
     }
     const composer = () => document.querySelector('#main footer [contenteditable="true"]');
     const opened = here ? (openName() === here && !document.chatShelfTouched ? { name: here }

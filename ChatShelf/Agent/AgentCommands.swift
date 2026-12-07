@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything an agent can do in Chat Shelf. The CLI, `help` and the MCP tools all read this list.
-/// There is deliberately no command that sends a message: John presses send himself.
+/// There is deliberately no command that sends a message: drafts wait on the Drafts page and John presses Send himself.
 enum AgentCommands {
     static let accountParam = AgentCommand.Param(name: "account", help: "the account's name or id (not needed with only one account)")
     static let chatParam = AgentCommand.Param(name: "chat", required: true, help: "the chat's name as `chats list` shows it, or a phone number with its + country code, such as \"+506 8734 9268\". A number with no chat in the list loads the account's WhatsApp page again to open it")
@@ -32,15 +32,17 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
-        AgentCommand(name: "reply draft", summary: "Open a chat, or start a new one with a phone number, and type a reply into its message box for John to check and send. It is never sent. Fails if the box already has text, or if the number is not on WhatsApp.",
+        AgentCommand(name: "reply draft", summary: "Put a reply on Chat Shelf's Drafts page for John to check and send. Nothing is typed into WhatsApp and nothing is sent: John reads it there and presses Send himself. Opens the chat first (or starts one with a phone number) to note their newest message, so Chat Shelf can warn John if they write again before he sends. A newer draft for the same chat replaces the older one. Give --english for a reply not in English and --their-english for a message not in English. Fails if the number is not on WhatsApp.",
                      params: [accountParam, chatParam,
-                              .init(name: "text", required: true, help: "the reply. Line breaks stay line breaks (typed like Shift+Enter, never Enter)")],
-                     example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"Yes, the board is ready.\" --json",
-                     log: { _, result in "Typed a reply in \(result["chat"] ?? "") · waiting for you to press Send" }) { args, model in
-            let account = try account(args, model)
-            let result = try await model.typeReply(args.required("text"), chat: args.required("chat"), in: account)
-            model.agentTyped(args.agent, chat: result["chat"] as? String ?? "", in: account.id)
-            return result
+                              .init(name: "text", required: true, help: "the reply, as it will be sent. Line breaks stay line breaks"),
+                              .init(name: "english", help: "the reply in English, when it is in another language, so John knows what it says"),
+                              .init(name: "their-text", help: "the message this reply answers (default: their newest message in the chat)"),
+                              .init(name: "their-english", help: "that message in English, when it is in another language"),
+                              .init(name: "note", help: "something John must do before sending, shown on the draft, such as \"Claim code DY3VDA. Approve it in the admin page first, then send this.\""),
+                              .init(name: "note-link", help: "a web address (https://...) the note's button opens, such as the admin page")],
+                     example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"¡Sí, la tabla está lista!\" --english \"Yes, the board is ready!\" --json",
+                     log: { _, result in "Drafted a reply to \(result["chat"] ?? "") · waiting in Drafts" }) { args, model in
+            try await model.draftReply(args, in: account(args, model))
         },
         AgentCommand(name: "wait", summary: "Wait until a new WhatsApp message comes in, in any account or only the one given, and say which account and chat. Quiet and the notification settings don't affect it. When the time runs out it answers arrived: false. After it answers, run chats list to catch anything else unread.",
                      params: [.init(name: "account", help: "only this account's messages (default: any account)"),

@@ -57,7 +57,7 @@ struct SidebarView: View {
                     ForEach(model.accounts) { account in
                         Button { model.select(account.id) } label: {
                             AccountTile(account: account, unread: model.unreadCount(account.id),
-                                        selected: model.state.book.selectedID == account.id,
+                                        selected: !model.showingDrafts && model.state.book.selectedID == account.id,
                                         signedOut: model.signedOut.contains(account.id))
                                 .contentShape(Rectangle())
                         }
@@ -80,6 +80,14 @@ struct SidebarView: View {
                             return item
                         }
                         .onDrop(of: [.chatShelfAccount], delegate: TileDrop(target: account.id, dragging: $dragging, dropTarget: $dropTarget, model: model))
+                    }
+                    if !model.accounts.isEmpty {
+                        Rectangle().fill(Theme.line).frame(width: 40, height: 1).padding(.vertical, 4)
+                        Button { model.showDrafts() } label: {
+                            DraftsTile(count: model.drafts.count, selected: model.showingDrafts).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Replies drafted for you, waiting for you to send")
                     }
                 }
                 .padding(.vertical, 12)
@@ -245,12 +253,15 @@ struct MainArea: View {
     var body: some View {
         Group {
             if let account = model.selected {
+                // The pages stay in the window under the Drafts page: WebKit freezes a page taken out of its window.
                 WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
                                 selected: model.page(for: account).webView)
                         .overlay {
                             if model.chatsHidden {
                                 HiddenChatsCover(model: model, webView: model.page(for: account).webView)
                                     .id(account.id)
+                            } else if model.showingDrafts {
+                                DraftsPage(model: model, webView: model.page(for: account).webView)
                             } else if model.failedLoads.contains(account.id) {
                                 ShelfMessage(title: "\(account.name) couldn't load WhatsApp",
                                              text: "Check that the Mac is online, then try again.",
@@ -276,10 +287,14 @@ struct WindowTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(model.selected?.name ?? "Chat Shelf")
+            Text(model.showingDrafts ? "Drafts" : model.selected?.name ?? "Chat Shelf")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-            if let account = model.selected, model.signedOut.contains(account.id) {
+            if model.showingDrafts {
+                Text(model.drafts.isEmpty ? "Nothing waiting" : "\(model.drafts.count) waiting for you")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+            } else if let account = model.selected, model.signedOut.contains(account.id) {
                 Text("Signed out · scan the code with your phone to link it again")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.warningText)

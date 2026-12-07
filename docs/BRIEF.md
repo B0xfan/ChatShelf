@@ -20,7 +20,7 @@ which are heavier and not Mac-native.
 2. Read and answer chats in any account, with Mac notifications that say which account they came
    from and open that account when clicked.
 3. Go Quiet (Command-Shift-D) to hold every notification back, and let an AI agent catch up on chats
-   and type draft replies that the owner checks and sends himself.
+   and draft replies that wait on the Drafts page until the owner checks and sends them himself.
 
 ## Data
 - Account: id, name (max 40 characters), kind (Personal or Business), data store id (one WebKit
@@ -42,11 +42,12 @@ no in-app purchases.
 - Main menu: Account menu with Command-1 to 9, Reload (Command-R), Quiet (Command-Shift-D),
   Appearance.
 - Agent door: a local socket plus the `chatshelf` command line and `chatshelf mcp` (an MCP server):
-  status, chats list, chats read, reply draft (types only, never sends), settings show and set,
-  notifications test, account show and reload. There is deliberately no send command.
+  status, chats list, chats read, reply draft (adds to the Drafts page, never sends), settings show and set,
+  notifications test, account show and reload. There is deliberately no send command: only the owner's
+  Send click on the Drafts page sends (docs/DRAFTS.md).
   A chat can be named by phone number with its + country code: with no chat in the list, the account's
   page loads WhatsApp's send?phone= address to start one (refused while John has text in a box).
-  Reply line breaks are typed like Shift+Enter, never Enter; `chats read` returns the waiting draft.
+  Reply line breaks are typed like Shift+Enter, never Enter; `chats read` returns any text waiting in the box.
   Checked live 2026-12-07: five new-number welcome drafts typed exact, nothing sent, and drafts survive a reload.
 - Camera and microphone, asked only when WhatsApp Web needs them (voice and video notes).
 

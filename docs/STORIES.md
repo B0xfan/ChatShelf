@@ -212,6 +212,21 @@ Acceptance:
 - [snap] The log in light and dark.
 Status: todo
 
+### S-047 Drafts page: agent replies wait for the owner, never in WhatsApp's box
+As the owner, I see every reply the helper drafted on one Drafts page (sidebar button with a count, under
+the accounts), with the message it answers, English under Spanish, any note on what to do first, and a red
+warning when they wrote again after the draft. I press Send, Edit or Discard. `reply draft` adds to this page
+(with --english, --their-text, --their-english, --note, --note-link) and no longer types into WhatsApp.
+Mockup approved 2026-12-07 (docs/DRAFTS.md).
+Acceptance:
+- [self] `reply draft` adds a saved draft and types and sends nothing; a newer draft for a chat replaces the older one.
+- [self] Send types the reply in its chat and presses send; it refuses when they wrote again (then Send Anyway sends);
+  it never touches a box that already has text. John's own message is not taken for theirs.
+- [self] Edit, Discard, drafts kept across a restart, one notification per draft (held back during Quiet).
+- [snap] drafts, drafts-empty in light and dark.
+- [manual] One real draft on the installed app lands on the Drafts page, then is discarded (never sent).
+Status: done
+
 ### S-045 Agent: turn the agent door off
 As the owner, I switch the agent door off in Settings and every agent command is refused until I
 turn it back on.

@@ -34,7 +34,7 @@ enum FakePage {
         <div id="fake-chats" style="position: absolute; left: -10000px; top: 0; width: 400px; min-width: 748px; overflow: hidden;">
           <div id="pane-side"></div>
           <div id="main"><header><span dir="auto" title=""></span></header><div class="log"></div>
-            <footer><div contenteditable="true" role="textbox"></div></footer></div>
+            <footer><div contenteditable="true" role="textbox"></div><button aria-label="Send"><span data-icon="send"></span></button></footer></div>
         </div>
         <script>
           // Laid out like WhatsApp Web's chat list and open chat, off screen, for the agent self-test.
@@ -62,7 +62,7 @@ enum FakePage {
             var box = document.querySelector("#main footer [contenteditable]"), text = box.innerText.trim();
             if (!text) { return; }
             var name = document.querySelector("#main header span").getAttribute("title");
-            if (chats[name]) { chats[name].messages.push(["Me", text, true]); }
+            if (chats[name]) { chats[name].messages.push(["Me", text, true]); renderRows(); }
             var out = document.createElement("div");
             out.className = "message-out";
             out.innerHTML = '<div class="copyable-text" data-pre-plain-text="[16:09, 12/5/2026] Me: "><span class="selectable-text"></span></div>';
@@ -74,16 +74,21 @@ enum FakePage {
           var composer = document.querySelector("#main footer [contenteditable]");
           composer.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
           composer.addEventListener("beforeinput", function (e) { if (e.inputType === "insertParagraph") { e.preventDefault(); send(); } });
-          document.getElementById("pane-side").innerHTML = Object.keys(chats).map(function (name) {
-            var c = chats[name], last = c.messages[c.messages.length - 1][1];
-            return '<div role="listitem"><div tabindex="-1"><div class="cell"><span dir="auto" title="' + name + '">' + name + '</span>' +
-              '<span title="' + last + '">' + last + '</span>' +
-              (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div></div>';
-          }).join("");
-          // Like WhatsApp Web: the open-chat handler sits on an inner cell, below the row's tabindex wrapper, and reacts to mousedown.
-          Array.prototype.forEach.call(document.querySelectorAll("#pane-side .cell"), function (cell) {
-            cell.addEventListener("mousedown", function () { openChat(cell.querySelector("span[title]").getAttribute("title")); });
-          });
+          document.querySelector("#main footer button").addEventListener("click", send);
+          // Like WhatsApp Web: the last message's line, with a sent tick when it is the owner's own.
+          function renderRows() {
+            document.getElementById("pane-side").innerHTML = Object.keys(chats).filter(function (name) { return chats[name].messages.length; }).map(function (name) {
+              var c = chats[name], m = c.messages[c.messages.length - 1];
+              return '<div role="listitem"><div tabindex="-1"><div class="cell"><span dir="auto" title="' + name + '">' + name + '</span>' +
+                (m[2] ? '<span data-icon="status-dblcheck"></span>' : '') + '<span title="' + m[1] + '">' + m[1] + '</span>' +
+                (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div></div>';
+            }).join("");
+            // Like WhatsApp Web: the open-chat handler sits on an inner cell, below the row's tabindex wrapper, and reacts to mousedown.
+            Array.prototype.forEach.call(document.querySelectorAll("#pane-side .cell"), function (cell) {
+              cell.addEventListener("mousedown", function () { openChat(cell.querySelector("span[title]").getAttribute("title")); });
+            });
+          }
+          renderRows();
           // Like WhatsApp Web's send?phone= address: a short "Starting chat" box, then the chat, or the invalid-number box.
           var phone = "\(phone ?? "")";
           if (phone) {
@@ -109,6 +114,20 @@ enum FakePage {
             permission: function () { return Notification.permission; },
             draft: function () { return document.querySelector("#main footer [contenteditable]").innerText.replace(/\\n+$/, ""); },
             sent: [],
+            // A new message from someone, as if it just arrived.
+            incoming: function (name, text) {
+              chats[name].messages.push([name, text, false]);
+              chats[name].unread += 1;
+              renderRows();
+              if (document.querySelector("#main header span").getAttribute("title") === name) {
+                var line = document.createElement("div");
+                line.className = "message-in";
+                line.innerHTML = '<div class="copyable-text" data-pre-plain-text="[16:30, 12/5/2026] ' + name + ': "><span class="selectable-text"></span></div>';
+                line.querySelector("span").textContent = text;
+                document.querySelector("#main .log").appendChild(line);
+              }
+              return true;
+            },
             // Swaps the chat list for a stand-in of WhatsApp's QR code, and back.
             signOut: function () { var list = document.getElementById("pane-side"); if (list) { list.id = "pane-side-hidden"; }
               if (!document.querySelector("[data-ref]")) { var code = document.createElement("div"); code.setAttribute("data-ref", "test"); document.body.appendChild(code); }

@@ -22,6 +22,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     private let live: Bool
     var onOpen: ((UUID) -> Void)?
+    /// A notification tagged with this (an agent drafted a reply) opens the Drafts page instead of the account.
+    static let draftTag = "draft-"
+    var onOpenDrafts: (() -> Void)?
     /// Reply typed in a notification: account, chat, text.
     var onReply: ((UUID, String, String) -> Void)?
     private(set) var posted: [Posted] = []
@@ -51,7 +54,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.body = notice.body
         content.threadIdentifier = account.id.uuidString
         // WhatsApp titles a message's notification with its chat's name.
-        content.userInfo = ["account": account.id.uuidString, "chat": notice.title]
+        content.userInfo = ["account": account.id.uuidString, "chat": notice.title, "drafts": notice.tag.hasPrefix(Self.draftTag)]
         if kind == .message, !notice.title.isEmpty { content.categoryIdentifier = Self.messageCategory }
         if sound { content.sound = .default }
         // WhatsApp tags each alert with its chat, so a newer alert for the same chat replaces the older one.
@@ -91,8 +94,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard let text = info["account"] as? String, let id = UUID(uuidString: text) else { return }
         let chat = info["chat"] as? String ?? ""
         let reply = (response as? UNTextInputNotificationResponse)?.userText ?? ""
+        let drafts = info["drafts"] as? Bool == true
         await MainActor.run {
-            if reply.isEmpty || chat.isEmpty { self.onOpen?(id) } else { self.onReply?(id, chat, reply) }
+            if drafts, let open = self.onOpenDrafts { open() } else if reply.isEmpty || chat.isEmpty { self.onOpen?(id) } else { self.onReply?(id, chat, reply) }
         }
     }
 }

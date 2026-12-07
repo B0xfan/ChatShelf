@@ -120,8 +120,8 @@ enum AgentCLI {
             print(usage(command))
             return 0
         }
-        var lines = ["chatshelf: read John's WhatsApp chats in Chat Shelf and type replies for him to send.",
-                     "Replies are never sent: they wait in the chat's message box until John presses send.", ""]
+        var lines = ["chatshelf: read John's WhatsApp chats in Chat Shelf and draft replies for him to send.",
+                     "Replies are never sent by an agent: they wait on Chat Shelf's Drafts page until John presses Send.", ""]
         let width = (AgentCommands.all.map(\.name.count).max() ?? 0) + 2
         for command in AgentCommands.all {
             lines.append("  " + command.name.padding(toLength: width, withPad: " ", startingAt: 0) + command.summary)

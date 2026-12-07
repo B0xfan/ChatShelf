@@ -27,6 +27,21 @@ enum Theme {
     static let tileText = dynamic(light: 0x3A3A3C, dark: 0xD1D1D6)
     static let placeholderArt = dynamic(light: 0xE8F6EE, dark: 0x1F3A2C)
 
+    // Drafts page, from the approved mockup (2026-12-07).
+    static let draftsBackground = dynamic(light: 0xFAFAFA, dark: 0x1A1A1A)
+    static let card = dynamic(light: 0xFFFFFF, dark: 0x262628)
+    static let cardBorder = dynamic(light: 0xE5E5EA, dark: 0x3D3D40)
+    static let theirBubble = dynamic(light: 0xF2F2F4, dark: 0x333336)
+    static let replyBubble = dynamic(light: 0xE3F2EB, dark: 0x1F3A2C)
+    static let replyText = dynamic(light: 0x1F8A5B, dark: 0x5FCF97)
+    static let buttonBorder = dynamic(light: 0xC7C7CC, dark: 0x545458)
+    static let noteFill = dynamic(light: 0xFFF4E0, dark: 0x3A2E14)
+    static let noteBorder = dynamic(light: 0xF0C36D, dark: 0x7A5A1E)
+    static let noteText = dynamic(light: 0x6B4500, dark: 0xFFD58A)
+    static let staleFill = dynamic(light: 0xFDECEC, dark: 0x3A1C1C)
+    static let staleBorder = dynamic(light: 0xE8A3A3, dark: 0x7A3434)
+    static let staleText = dynamic(light: 0x7A1A1A, dark: 0xFFB4B4)
+
     static func color(for account: Account) -> Color {
         guard let color = account.color else { return account.kind == .business ? business : personal }
         return Color(nsColor: nsColor(color))

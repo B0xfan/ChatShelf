@@ -267,6 +267,7 @@ enum SelfTest {
 
         // Agent commands: read chats and type a reply without sending it, through the real socket
         await checkAgent(model, &report)
+        await checkDraftsPage(model, &report)
         await checkNotificationReply(model, &report)
         checkActivityLog(model, &report)
         await checkFileDrop(model, &report)
@@ -408,33 +409,46 @@ enum SelfTest {
 
         model.setQuiet(false)
         let postedBefore = model.notifier.posted.count
-        let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "See you at 4.\n\nThanks!"])
-        let typed = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
-        let sentByPage = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.sent.length") as? Int
+        let firstWebView = model.pages[model.accounts[0].id]?.webView
+        let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "¡Nos vemos a las 4!\n\nGracias",
+                                              "english": "See you at 4!\n\nThanks", "note": "Check the board first.", "note-link": "https://example.com/admin"])
+        let typed = try? await firstWebView?.evaluateJavaScript("chatShelfTest.draft()") as? String
+        let sentByPage = try? await firstWebView?.evaluateJavaScript("chatShelfTest.sent.length") as? Int
         let drafted = draft["result"] as? JSONObject
-        // The test page sends on Enter, as WhatsApp does: a line break typed as Enter would show up in `sent`.
-        report.check("agent types a reply with its line breaks, without sending it", drafted?["drafted"] as? Bool == true
-                     && drafted?["sent"] as? Bool == false && typed == "See you at 4.\n\nThanks!" && sentByPage == 0,
-                     "\(draft) typed \(typed ?? "nil") sent \(sentByPage ?? -1)")
-        let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other"])
-        report.check("agent never overwrites text already in the box", (again["error"] as? JSONObject)?["code"] as? String == "busy", "\(again)")
+        let queued = model.drafts.first
+        // The test page sends on Enter, as WhatsApp does: anything typed as Enter would show up in `sent`.
+        report.check("agent's reply goes to Drafts with its line breaks and English; nothing typed or sent", drafted?["drafted"] as? Bool == true
+                     && drafted?["sent"] as? Bool == false && drafted?["waitingIn"] as? String == "Drafts" && typed == "" && sentByPage == 0
+                     && model.drafts.count == 1 && queued?.chat == "Leo Surf" && queued?.text == "¡Nos vemos a las 4!\n\nGracias"
+                     && queued?.english == "See you at 4!\n\nThanks" && queued?.agent == "Claude",
+                     "\(draft) typed \(typed ?? "nil") sent \(sentByPage ?? -1) \(String(describing: queued))")
+        report.check("a draft notes the message it answers (their newest by default), the note and its link, and is saved",
+                     queued?.theirText == "Thanks for the wax" && queued?.theirTime == "16:00" && queued?.note == "Check the board first."
+                     && queued?.noteLink?.absoluteString == "https://example.com/admin" && queued?.stale == false
+                     && queued?.preview == "Thanks for the wax" && model.file.loadDrafts() == model.drafts, "\(String(describing: queued))")
+        let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other", "their-text": "Gracias por la cera",
+                                              "their-english": "Thanks for the wax"])
+        report.check("a newer draft for the same chat replaces the older one", (again["result"] as? JSONObject)?["replacedOlderDraft"] as? Bool == true
+                     && model.drafts.count == 1 && model.drafts.first?.text == "Other" && model.drafts.first?.theirText == "Gracias por la cera"
+                     && model.drafts.first?.theirTime == nil, "\(again)")
+        let badLink = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Hi", "note-link": "javascript:alert(1)"])
+        report.check("a note link that isn't a web address is refused", (badLink["error"] as? JSONObject)?["code"] as? String == "usage"
+                     && model.drafts.first?.text == "Other", "\(badLink)")
         let agentNotice = model.notifier.posted.last
-        report.check("an agent's reply gives one notification naming the agent, chat and account",
-                     model.notifier.posted.count == postedBefore + 1 && agentNotice?.notice.title == "Claude typed a reply to Leo Surf"
-                     && agentNotice?.notice.body == "\(account) · check it and press Send" && agentNotice?.kind == .plain,
-                     "\(model.notifier.posted.count - postedBefore) \(agentNotice?.notice.title ?? "")")
-        let activity = model.activity.prefix(3).map { "\($0.agent)|\($0.what)|\($0.account)" }
+        report.check("an agent's draft gives one notification naming the agent, chat and account, and opens Drafts",
+                     model.notifier.posted.count == postedBefore + 2 && agentNotice?.notice.title == "Claude drafted a reply to Leo Surf"
+                     && agentNotice?.notice.body == "\(account) · waiting in Drafts" && agentNotice?.notice.tag.hasPrefix(Notifier.draftTag) == true
+                     && agentNotice?.kind == .plain, "\(model.notifier.posted.count - postedBefore) \(agentNotice?.notice.title ?? "")")
+        let activity = model.activity.prefix(4).map { "\($0.agent)|\($0.what)|\($0.account)" }
         report.check("Agent Activity lists what the agent did, newest first", activity == [
-            "Claude|Typed a reply in Leo Surf · waiting for you to press Send|\(account)",
+            "Claude|Drafted a reply to Leo Surf · waiting in Drafts|\(account)", "Claude|Drafted a reply to Leo Surf · waiting in Drafts|\(account)",
             "Claude|Read the chat with Ana|\(account)", "Claude|Listed chats|\(account)",
         ] && model.file.loadActivity() == model.activity, "\(activity)")
         // During Quiet the agent's notification is held back like any other.
-        let webView = model.pages[model.accounts[0].id]?.webView
-        _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
         model.setQuiet(true)
         let heldBefore = model.heldBack, postedQuiet = model.notifier.posted.count
         let quietDraft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Later"])
-        report.check("an agent's reply notification waits during Quiet", (quietDraft["result"] as? JSONObject)?["drafted"] as? Bool == true
+        report.check("an agent's draft notification waits during Quiet", (quietDraft["result"] as? JSONObject)?["drafted"] as? Bool == true
                      && model.heldBack == heldBefore + 1 && model.notifier.posted.count == postedQuiet, "\(quietDraft)")
         model.setQuiet(false)
 
@@ -499,12 +513,13 @@ enum SelfTest {
         let fresh = await ask("reply draft", ["account": account, "chat": "+506 8734 9268", "text": "Hola\nHi"])
         let freshBox = try? await firstPage?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
         let freshSent = try? await firstPage?.webView.evaluateJavaScript("chatShelfTest.sent.length") as? Int
-        report.check("agent starts a new chat by phone number and types the reply there, without sending it",
+        report.check("agent starts a new chat by phone number and its draft waits in Drafts, nothing typed or sent",
                      (fresh["result"] as? JSONObject)?["drafted"] as? Bool == true && (fresh["result"] as? JSONObject)?["sent"] as? Bool == false
-                     && freshBox == "Hola\nHi" && freshSent == 0, "\(fresh) box \(freshBox ?? "nil") sent \(freshSent ?? -1)")
+                     && freshBox == "" && freshSent == 0 && model.drafts.first?.chat == "+50687349268" && model.drafts.first?.theirText == nil,
+                     "\(fresh) box \(freshBox ?? "nil") sent \(freshSent ?? -1)")
         let reread = (await ask("chats read", ["account": account, "chat": "+50687349268"])["result"] as? JSONObject) ?? [:]
-        report.check("agent reads a chat by its number, with the reply waiting in its box",
-                     reread["draft"] as? String == "Hola\nHi" && (reread["messages"] as? [JSONObject])?.isEmpty == true, "\(reread)")
+        report.check("agent reads a chat by its number, with an empty message box",
+                     reread["draft"] as? String == "" && (reread["messages"] as? [JSONObject])?.isEmpty == true, "\(reread)")
         let invalid = await ask("reply draft", ["account": account, "chat": "+506 0000 0000", "text": "Hola"])
         let invalidError = invalid["error"] as? JSONObject
         report.check("a number that is not on WhatsApp gets a clear error and nothing typed",
@@ -516,6 +531,61 @@ enum SelfTest {
         let loadsBefore = firstPage?.loads ?? 0
         firstPage?.load()
         _ = await waitUntil { (firstPage?.loads ?? 0) > loadsBefore }
+    }
+
+    /// The Drafts page: Send (only when nothing newer came in, or Send Anyway), Edit, Discard, the newer-message
+    /// warning, and drafts kept across a restart. Sends only into the fake page.
+    static func checkDraftsPage(_ model: ShelfModel, _ report: inout Report) async {
+        model.setDrafts([])
+        let account = model.accounts[0]
+        guard let webView = model.pages[account.id]?.webView else { return report.check("drafts page", false) }
+        func draft(_ chat: String, _ text: String) async -> Draft? {
+            _ = try? await model.draftReply(Args(values: ["account": account.name, "chat": chat, "text": text], agent: "Claude"), in: account)
+            return model.drafts.first { $0.chat == chat }
+        }
+        func js<T>(_ script: String) async -> T? { try? await webView.evaluateJavaScript(script) as? T }
+        let ana = await draft("Ana", "See you at 4!"), leo = await draft("Leo Surf", "Glad you like it.")
+        report.check("drafts are newest first and kept across a restart", model.drafts.map(\.chat) == ["Leo Surf", "Ana"]
+                     && ShelfModel(mode: .test, file: model.file, notifier: Notifier(live: false)).drafts == model.drafts, "\(model.drafts.map(\.chat))")
+
+        model.showDrafts()
+        await model.sendDraft(leo?.id ?? UUID())
+        let sent: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send types the reply in its chat, presses send and takes the draft off", sent == ["Glad you like it."]
+                     && model.drafts.map(\.chat) == ["Ana"] && model.draftProblems.isEmpty, "\(sent) \(model.drafts.map(\.chat)) \(model.draftProblems)")
+
+        let _: Bool? = await js("chatShelfTest.incoming('Ana', 'Actually, can I come at 5?')")
+        await model.sendDraft(ana?.id ?? UUID())
+        let afterStale: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send refuses when they wrote again after the draft, and shows the warning",
+                     afterStale.count == 1 && model.drafts.first?.stale == true, "\(afterStale) \(String(describing: model.drafts.first))")
+        await model.sendDraft(ana?.id ?? UUID())
+        let anyway: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send Anyway, once the warning shows, sends it", anyway.last == "See you at 4!" && model.drafts.isEmpty, "\(anyway)")
+
+        // John's own message in the chat is not "they wrote again"; theirs is, found from the chat list without opening it.
+        let leo2 = await draft("Leo Surf", "One more thing")
+        let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = 'From John'; send(); true")
+        await model.checkDrafts()
+        let mineOK = model.drafts.first?.stale == false
+        let _: Bool? = await js("chatShelfTest.incoming('Leo Surf', 'Ok!')")
+        model.showDrafts()
+        let marked = await waitUntil { model.drafts.first?.stale == true }
+        report.check("the warning comes from their new message, not John's own", mineOK && marked, "mine \(mineOK) marked \(marked)")
+
+        model.editDraft(leo2?.id ?? UUID(), text: "Edited\nreply")
+        report.check("Edit changes the reply and saves it", model.drafts.first?.text == "Edited\nreply" && model.file.loadDrafts().first?.text == "Edited\nreply")
+        let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = 'John is typing'; true")
+        let sentBefore = anyway.count + 1
+        await model.sendDraft(leo2?.id ?? UUID())
+        let busy: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send never touches a message box that already has text", busy.count == sentBefore && model.drafts.count == 1
+                     && (model.draftProblems[leo2?.id ?? UUID()] ?? "").contains("already has text"), "\(busy) \(model.draftProblems)")
+        let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = ''; true")
+        model.discardDraft(leo2?.id ?? UUID())
+        report.check("Discard takes the draft off for good", model.drafts.isEmpty && model.file.loadDrafts().isEmpty && model.draftProblems.isEmpty)
+        model.select(account.id)
+        report.check("choosing an account leaves the Drafts page", !model.showingDrafts)
     }
 
     /// Reply from a notification: typed into that chat's box (never sent), refused when the box already has text.

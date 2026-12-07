@@ -58,6 +58,28 @@ enum Shots {
             await settle(window)
             written += await save("accounts-\(look)", window, model, dir)
 
+            // The Drafts page with the mockup's three kinds of draft: plain, with the helper's note, and one they wrote again after.
+            let at = { (minute: Double) in today.addingTimeInterval(minute * 60) }
+            model.setDrafts([
+                Draft(time: at(906), account: ids[0], chat: "Maria", text: "Yes! Two boards are set aside for Saturday, 8 to 12. See you then.",
+                      theirText: "Can I rent two boards for Saturday morning?", theirTime: "15:05", agent: "Claude"),
+                Draft(time: at(899), account: ids[1], chat: "Casa Verde", text: "¡Recibido! Ya tengo su código. Le confirmo en un rato.",
+                      english: "Got it! I have your code. I'll confirm in a bit.", theirText: "DY3VDA", theirTime: "14:58",
+                      note: "Claim code DY3VDA. Approve it in the admin page first, then send this.",
+                      noteLink: URL(string: "https://example.com/admin"), agent: "Claude"),
+                Draft(time: at(895), account: ids[1], chat: "Limpiezas Sol", text: "Ya está, no tiene que hacer nada más. En un rato le mando el enlace para entrar.",
+                      english: "You're all set, nothing else to do. I'll send you the sign-in link shortly.",
+                      theirText: "No entiendo qué tengo que hacer con el código", theirEnglish: "I don't understand what I have to do with the code",
+                      theirTime: "14:57", agent: "Claude", stale: true),
+            ])
+            model.showingDrafts = true // not showDrafts(): its check reads the fake pages, which have none of these chats
+            await settle(window)
+            written += await save("drafts-\(look)", window, model, dir)
+            model.setDrafts([])
+            await settle(window)
+            written += await save("drafts-empty-\(look)", window, model, dir)
+            model.select(ids[0])
+
             // Signed out: Home's page shows WhatsApp's QR code (a stand-in on the fake page).
             if let page = model.pages[ids[0]] {
                 _ = try? await page.webView.evaluateJavaScript("chatShelfTest.signOut()")
@@ -216,7 +238,7 @@ enum Shots {
         guard let frameView = window.contentView?.superview else { return nil }
         var pageImage: NSImage?
         var pageRect = NSRect.zero
-        if let account = model.selected, !model.failedLoads.contains(account.id), !model.chatsHidden, let webView = model.pages[account.id]?.webView, webView.window === window {
+        if let account = model.selected, !model.failedLoads.contains(account.id), !model.chatsHidden, !model.showingDrafts, let webView = model.pages[account.id]?.webView, webView.window === window {
             pageImage = try? await webView.takeSnapshot(configuration: nil)
             pageRect = webView.convert(webView.bounds, to: frameView)
         }
