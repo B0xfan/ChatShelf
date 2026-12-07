@@ -16,9 +16,9 @@ ditto -x -k "$WORK/ChatShelf-mac.zip" "$WORK"
 git fetch -q origin "$SHA"
 git show "$SHA:Config/ChatShelf.entitlements" > "$WORK/ent.plist"
 /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$WORK/ent.plist"
-# The certificate is looked up on this Mac (team 5K7N774Q68), so no personal details live in the public project.
-CERT=$(security find-identity -v -p codesigning | awk '/Apple Development: .*\(5K7N774Q68\)/ { print $2; exit }')
-[[ -n "$CERT" ]] || { echo "no Apple Development certificate for team 5K7N774Q68 on this Mac"; exit 1; }
+# The certificate (ID 5K7N774Q68) is looked up on this Mac, so no personal details live in the public project.
+CERT=$(security find-identity -v -p codesigning | awk '/Apple Development: .*\(5K7N774Q68\)/ { print $2; exit }' || true)
+[[ -n "$CERT" ]] || { echo "Apple Development certificate 5K7N774Q68 not found on this Mac"; exit 1; }
 codesign --force --options runtime --timestamp=none --entitlements "$WORK/ent.plist" --sign "$CERT" "$WORK/ChatShelf.app"
 codesign --verify --strict "$WORK/ChatShelf.app"
 LIVE="/Applications/Chat Shelf.app" NEW="/Applications/.Chat Shelf.new.app"

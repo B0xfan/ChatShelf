@@ -326,7 +326,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one.cs-chat #main [role=row] > div > div > div > div { padding-left: 14px !important; padding-right: 14px !important; }
         /* John's screenshot of the WhatsApp app: a message, GIFs included, is at most about three quarters (76%) of the screen wide. */
         html.cs-one.cs-chat #main [role=row] > div > div > div > div > * { max-width: 76vw !important; }
-        html.cs-one.cs-chat #main [role=row] > div > div > div > div > * :is(:has(img[src^="blob:"], video), img, video) { max-width: 100% !important; }
+        html.cs-one.cs-chat #main [role=row] :is(:has(img[src^="blob:"], video), img, video):not([role=row] > div > div > div > div > *) { max-width: 100% !important; }
         html.cs-one.cs-chat #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
@@ -416,7 +416,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           v.loop = v.autoplay = true;   // autoplay also covers WhatsApp swapping the video's source later
           v.play().catch(() => {});
           // A silent video note the user turns the sound on for plays once, not on repeat.
-          v.addEventListener('volumechange', () => { if (!v.muted) v.loop = false; });
+          v.addEventListener('volumechange', () => { if (!v.muted) v.loop = v.autoplay = false; });
+          // A tap on the GIF is the user's: after it WhatsApp decides, and a later source swap does not restart it.
+          v.closest('[role=row]').addEventListener('click', () => { v.autoplay = false; }, { once: true });
         }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
