@@ -220,7 +220,7 @@ struct DraftCard: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-        .onAppear { if editing && edited.isEmpty { edited = draft.text } } // back from Hide Chats mid-edit
+        .onAppear { if editing && edited.isEmpty { edited = draft.text } } // back mid-edit (an account was shown, or Hide Chats): the edit stays John's until Save or Cancel
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.cardBorder))
     }
 

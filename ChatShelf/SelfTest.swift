@@ -580,6 +580,13 @@ enum SelfTest {
         let marked = await waitUntil { model.drafts.first?.stale == true }
         report.check("the warning comes from their new message, not John's own", mineOK && marked, "mine \(mineOK) marked \(marked)")
 
+        model.editingDraft = leo2?.id
+        model.select(account.id) // what an agent's `account show` does
+        let during = await draft("Leo Surf", "Agent during edit")
+        report.check("an agent can't replace a draft John is editing, even after showing an account",
+                     during?.id == leo2?.id && during?.text == "One more thing" && model.editingDraft == leo2?.id, "\(String(describing: during))")
+        model.editingDraft = nil
+        model.showDrafts()
         model.editDraft(leo2?.id ?? UUID(), text: "Edited\nreply")
         report.check("Edit changes the reply and saves it", model.drafts.first?.text == "Edited\nreply" && model.file.loadDrafts().first?.text == "Edited\nreply")
         let replaced = await draft("Leo Surf", "Agent again")
