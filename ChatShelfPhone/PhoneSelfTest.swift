@@ -10,7 +10,6 @@ enum PhoneSelfTest {
         guard model.mode == .test else { return }
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--selftest") {
-            setvbuf(stdout, nil, _IOLBF, 0) // each check reaches the log even if a later one hangs
             let failures = await run(model)
             await model.cleanUpTestRun()
             exit(failures == 0 ? 0 : 1)
