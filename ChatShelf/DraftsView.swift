@@ -220,6 +220,7 @@ struct DraftCard: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .onAppear { if editing && edited.isEmpty { edited = draft.text } } // back from Hide Chats mid-edit
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.cardBorder))
     }
 

@@ -134,6 +134,7 @@ extension ShelfModel {
             }
         } catch let error as AgentError {
             switch error.code {
+            case "sent": return .failed("WhatsApp sent part of this reply while it was being typed. Open the chat and check before pressing Send again; discard this draft if it all went out.")
             case "busy": return .failed("The message box in \(draft.chat) already has text. Open the chat, send or clear it, then try again.")
             case "not_ready": return .failed("WhatsApp in \(account.name) is still loading. Try again in a minute.")
             case "signed_out": return .failed("\(account.name) is signed out of WhatsApp. Link it again, then try again.")

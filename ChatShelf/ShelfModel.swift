@@ -122,6 +122,7 @@ final class ShelfModel: ObservableObject {
 
     func select(_ id: UUID) {
         showingDrafts = false
+        editingDraft = nil // leaving the Drafts page ends an edit that wasn't saved
         state.book.select(id)
         save()
         if staleAfterWake.remove(id) != nil { pages[id]?.reload() }
