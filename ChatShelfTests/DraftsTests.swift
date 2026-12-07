@@ -15,9 +15,19 @@ final class DraftsTests: XCTestCase {
         let old = [draft("Ana", account: home), draft("Ana", account: shop)]
         let newer = draft("Ana", account: home)
         let added = DraftQueue.adding(newer, to: old)
-        XCTAssertTrue(added.replaced)
-        XCTAssertEqual(added.drafts.map(\.id), [newer.id, old[1].id])
-        XCTAssertFalse(DraftQueue.adding(draft("Leo", account: home), to: old).replaced)
+        XCTAssertEqual(added?.replaced, true)
+        XCTAssertEqual(added?.drafts.map(\.id), [newer.id, old[1].id])
+        XCTAssertEqual(DraftQueue.adding(draft("Leo", account: home), to: old)?.replaced, false)
+    }
+
+    func testDraftJohnChangedOrIsEditingIsNeverReplaced() {
+        let home = UUID()
+        var edited = draft("Ana", account: home)
+        edited.editedByJohn = true
+        XCTAssertNil(DraftQueue.adding(draft("Ana", account: home), to: [edited]))
+        let open = draft("Ana", account: home)
+        XCTAssertNil(DraftQueue.adding(draft("Ana", account: home), to: [open], editing: open.id))
+        XCTAssertNotNil(DraftQueue.adding(draft("Leo", account: home), to: [edited], editing: open.id))
     }
 
     func testNewerMessageIsTheirsNotJohns() {

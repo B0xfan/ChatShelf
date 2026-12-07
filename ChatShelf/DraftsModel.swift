@@ -43,9 +43,6 @@ extension ShelfModel {
         let page = self.page(for: account), asked = try args.required("chat")
         let read = try await ChatReader.inChat("read", on: page, chat: asked)
         let chat = read["chat"] as? String ?? asked
-        if let old = drafts.first(where: { $0.account == account.id && $0.chat == chat }), old.editedByJohn || old.id == editingDraft {
-            throw AgentError(code: "busy", message: "John has changed the draft waiting for \(chat) himself. Nothing was changed; tell John.", exit: 1)
-        }
         // "They wrote" is always their newest message as read from the chat, never text an agent gives (--their-text is ignored).
         let lastIn = (read["messages"] as? [JSONObject])?.last { $0["fromMe"] as? Bool == false }
         let rows = (try? await ChatReader.run("peek", on: page.webView))?["chats"] as? [JSONObject]
@@ -54,7 +51,10 @@ extension ShelfModel {
                           theirTime: DraftQueue.shortTime(lastIn?["time"] as? String),
                           note: given("note"), noteLink: link, agent: args.agent, lastIn: DraftQueue.key(lastIn),
                           preview: rows?.first { $0["name"] as? String == chat }?["preview"] as? String)
-        let added = DraftQueue.adding(draft, to: drafts)
+        // Checked here, with no wait between this and the save, so John's edit can't change in between.
+        guard let added = DraftQueue.adding(draft, to: drafts, editing: editingDraft) else {
+            throw AgentError(code: "busy", message: "John has changed the draft waiting for \(chat) himself. Nothing was changed; tell John.", exit: 1)
+        }
         // Saved before the agent hears "drafted", so a draft that couldn't be saved is never reported as waiting.
         do { try file.saveDrafts(added.drafts) } catch { throw AgentError.invalid("Chat Shelf couldn't save the draft: \(error.localizedDescription)") }
         drafts = added.drafts

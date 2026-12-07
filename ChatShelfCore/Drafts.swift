@@ -31,10 +31,12 @@ struct Draft: Codable, Equatable, Identifiable {
 }
 
 enum DraftQueue {
-    /// Newest first. A newer draft for the same chat replaces the older one, which no longer answers their latest message.
-    static func adding(_ draft: Draft, to drafts: [Draft]) -> (drafts: [Draft], replaced: Bool) {
-        let rest = drafts.filter { $0.account != draft.account || $0.chat != draft.chat }
-        return ([draft] + rest, rest.count != drafts.count)
+    /// Newest first. A newer draft for the same chat replaces the older one, which no longer answers their latest message,
+    /// unless John changed that one himself or is editing it (`editing`): then nil, and nothing changes.
+    static func adding(_ draft: Draft, to drafts: [Draft], editing: UUID? = nil) -> (drafts: [Draft], replaced: Bool)? {
+        let same = drafts.filter { $0.account == draft.account && $0.chat == draft.chat }
+        if same.contains(where: { $0.editedByJohn || $0.id == editing }) { return nil }
+        return ([draft] + drafts.filter { $0.account != draft.account || $0.chat != draft.chat }, !same.isEmpty)
     }
 
     /// A message as `chats read` gives it, reduced to what tells it apart: its time and text.
