@@ -15,13 +15,18 @@ presses Send, Edit or Discard. Only his Send click sends; no agent command can s
 - `reply draft` opens the chat to note their newest message and the chat's last line in WhatsApp's chat list,
   then saves the draft in drafts.json next to accounts.json (Chat Shelf's own folder). Nothing goes into
   WhatsApp. A newer draft for the same chat replaces the older one.
-- "They wrote again": when the Drafts page opens, when a message comes in for an account with drafts, and at
-  Send, the chat list is checked (a changed last line that is not John's own, sent-tick message). At Send the
-  chat is also opened and their newest message compared. Send then refuses once and the button becomes
-  Send Anyway.
+- "They wrote" is always their newest message as read from the chat; an agent's --their-text is ignored.
+  English lines are labelled "Helper's English". The note's button opens only https://playapages.com pages
+  and shows the address; other links are dropped.
+- "They wrote again": when the Drafts page opens and when a message comes in for an account with drafts, the
+  chat list is checked (a changed last line that is not John's own, sent-tick message) as a heads-up. Send itself
+  opens the chat and compares their newest message every time: if it changed, Send refuses, shows the warning
+  and takes that message as seen (the button reads Send Anyway), so the next press sends unless they write again.
 - Send waits its turn behind agents, types the reply (refusing if the box already has text), presses WhatsApp's
-  send button (Enter if there is none) and takes the card off once the box empties.
-- Edit drops the English, which no longer matches. Removing an account drops its drafts.
+  send button (Enter if there is none) and takes the card off once the box empties. If send can't be pressed,
+  the box is emptied again so a second Send can't send twice.
+- Edit drops the English, which no longer matches; an agent can't replace a draft John changed or is editing.
+  Removing an account drops its drafts.
 
 ## Not built
 - iPhone version (Mac only), Send All.
