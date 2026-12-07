@@ -429,7 +429,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const paneOf = (el) => { while (el && el.parentElement !== row) el = el.parentElement; return el; };
       // Measured on John's phone: Archived (like Starred) opens in a box before the list's. It holds something only while open;
       // WhatsApp's own back arrow in it empties it again.
-      const drawerOf = () => { const kids = [...row.children]; return kids.slice(0, kids.indexOf(paneOf(document.getElementById('pane-side')))).find(c => c.tagName !== 'HEADER' && c.textContent.trim()); };
+      const drawerOf = () => { const kids = [...row.children], list = kids.indexOf(paneOf(document.getElementById('pane-side')));
+        return list < 0 ? null : kids.slice(0, list).find(c => c.tagName !== 'HEADER' && c.textContent.trim()); };
 
       const mark = () => {
         const side = document.getElementById('pane-side'), main = document.getElementById('main');
@@ -455,7 +456,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           const [add, drop] = c === keep || c === leaving ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
           if (!c.hasAttribute(add)) c.setAttribute(add, '');
           if (c.hasAttribute(drop)) c.removeAttribute(drop);
-          if ((c === drawer) !== c.hasAttribute('data-cs-drawer')) c.toggleAttribute('data-cs-drawer', c === drawer);
+          // A drawer sliding away under a chat keeps its full-screen layout until it is gone.
+          const isDrawer = c === drawer || (c === leaving && c.hasAttribute('data-cs-drawer'));
+          if (isDrawer !== c.hasAttribute('data-cs-drawer')) c.toggleAttribute('data-cs-drawer', isDrawer);
         }
         // WhatsApp's own top bar over the list; Chat Shelf's buttons take its place. Drawers keep theirs.
         for (let n = side; n && n !== list && n.parentElement; n = n.parentElement) {
@@ -617,7 +620,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       document.addEventListener('touchstart', (e) => {
         const p = e.touches[0];
         touch = on && e.touches.length === 1 && Date.now() - scrolled > 150 && e.target.closest && !e.target.closest('input, textarea, [contenteditable]')
-          && e.target.closest('#pane-side [role=listitem], #pane-side [role=row], [data-cs-pane]:not(#main) :is(button, [role=button]):not(#main *)')
+          && e.target.closest('#pane-side [role=listitem], #pane-side [role=row], [data-cs-drawer] :is([role=listitem], [role=row]), [data-cs-pane]:not(#main) :is(button, [role=button]):not(#main *)')
           ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
       }, { capture: true, passive: true });
       document.addEventListener('touchend', (e) => {
@@ -631,7 +634,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       }, { capture: true });
       // Tapping the chat that is already open (if Escape didn't close it) shows it again.
       document.addEventListener('click', (e) => {
-        if (on && view === 'list' && e.target.closest && e.target.closest('#pane-side [role=listitem], #pane-side [role=row]')) {
+        if (on && view === 'list' && e.target.closest && e.target.closest('#pane-side [role=listitem], #pane-side [role=row], [data-cs-drawer] :is([role=listitem], [role=row])')) {
           clearTimeout(closing);   // tapped while the last chat slides away: its close is not sent, so it cannot shut this one
           // Not if Back was pressed in the meantime: that chat stays closed.
           const at = Date.now();
