@@ -64,11 +64,13 @@ struct DraftsPage: View {
                 Text("Drafts waiting for you")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.primaryText)
-                Text(model.drafts.count == 1 ? "1 reply. Nothing goes out until you press Send."
-                     : "\(model.drafts.count) replies, newest first. Nothing goes out until you press Send.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
+                if !model.drafts.isEmpty {
+                    Text(model.drafts.count == 1 ? "1 reply. Nothing goes out until you press Send."
+                         : "\(model.drafts.count) replies, newest first. Nothing goes out until you press Send.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 Toggle("Show English under Spanish", isOn: $showEnglish)
                     .toggleStyle(.checkbox)
@@ -235,6 +237,7 @@ struct DraftCard: View {
             .foregroundStyle(Theme.primaryText)
             .lineSpacing(3)
             .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true) // wraps instead of cutting the reply short
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -249,6 +252,7 @@ struct DraftCard: View {
                 .foregroundStyle(Theme.secondaryText)
                 .lineSpacing(3)
                 .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
         }
     }
