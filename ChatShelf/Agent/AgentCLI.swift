@@ -139,8 +139,9 @@ enum AgentCLI {
             return " " + (param.required ? shown : "[\(shown)]")
         }.joined()]
         if !command.params.isEmpty { lines.append("") }
+        let width = max(12, (command.params.map(\.name.count).max() ?? 0) + 4)
         for param in command.params {
-            lines.append("  " + ("--" + param.name).padding(toLength: 12, withPad: " ", startingAt: 0) + param.help)
+            lines.append("  " + ("--" + param.name).padding(toLength: width, withPad: " ", startingAt: 0) + param.help)
         }
         lines += ["", "Example: \(command.example)"]
         return lines.joined(separator: "\n")

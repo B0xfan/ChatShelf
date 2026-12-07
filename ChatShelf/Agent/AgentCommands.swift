@@ -44,6 +44,20 @@ enum AgentCommands {
                      log: { _, result in "Drafted a reply to \(result["chat"] ?? "") · waiting in Drafts" }) { args, model in
             try await model.draftReply(args, in: account(args, model))
         },
+        AgentCommand(name: "drafts discard", summary: "Take a draft off the Drafts page, such as one of yours that no longer fits. It sends nothing. A draft John changed or is editing stays.",
+                     params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `reply draft` answered it")],
+                     example: "chatshelf drafts discard --account \"Surf Shop\" --chat \"Ana\" --json",
+                     log: { _, result in "Discarded the draft for \(result["discarded"] ?? "")" }) { args, model in
+            let account = try account(args, model), chat = try args.required("chat")
+            guard let draft = model.drafts.first(where: { $0.account == account.id && $0.chat == chat }) else {
+                throw AgentError.notFound("no draft for \"\(chat)\" in \(account.name)")
+            }
+            guard !draft.editedByJohn, draft.id != model.editingDraft else {
+                throw AgentError(code: "busy", message: "John has changed the draft for \(chat) himself. It stays; tell John.", exit: 1)
+            }
+            model.discardDraft(draft.id)
+            return ["discarded": chat]
+        },
         AgentCommand(name: "wait", summary: "Wait until a new WhatsApp message comes in, in any account or only the one given, and say which account and chat. Quiet and the notification settings don't affect it. When the time runs out it answers arrived: false. After it answers, run chats list to catch anything else unread.",
                      params: [.init(name: "account", help: "only this account's messages (default: any account)"),
                               .init(name: "timeout", kind: .integer, help: "give up after this many seconds (default 300, at most 3600)")],

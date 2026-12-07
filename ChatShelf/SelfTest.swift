@@ -454,6 +454,10 @@ enum SelfTest {
         report.check("an agent's draft notification waits during Quiet", (quietDraft["result"] as? JSONObject)?["drafted"] as? Bool == true
                      && model.heldBack == heldBefore + 1 && model.notifier.posted.count == postedQuiet, "\(quietDraft)")
         model.setQuiet(false)
+        let discarded = await ask("drafts discard", ["account": account, "chat": "Leo Surf"])
+        let noDraft = await ask("drafts discard", ["account": account, "chat": "Leo Surf"])
+        report.check("an agent can discard a draft, and is told when there is none", (discarded["result"] as? JSONObject)?["discarded"] as? String == "Leo Surf"
+                     && model.drafts.isEmpty && (noDraft["error"] as? JSONObject)?["code"] as? String == "not_found", "\(discarded) \(noDraft)")
 
         let partial = await ask("reply draft", ["account": account, "chat": "Leo", "text": "Hi"])
         report.check("agent never picks a chat by part of its name", (partial["error"] as? JSONObject)?["code"] as? String == "not_found", "\(partial)")
@@ -591,6 +595,9 @@ enum SelfTest {
         report.check("Edit changes the reply and saves it", model.drafts.first?.text == "Edited\nreply" && model.file.loadDrafts().first?.text == "Edited\nreply")
         let replaced = await draft("Leo Surf", "Agent again")
         report.check("an agent can't replace a draft John changed", replaced?.text == "Edited\nreply" && model.drafts.count == 1)
+        var refused = false
+        do { _ = try await AgentCommands.all.first { $0.name == "drafts discard" }?.run(Args(values: ["account": account.name, "chat": "Leo Surf"]), model) } catch { refused = true }
+        report.check("an agent can't discard a draft John changed", refused && model.drafts.count == 1)
         await model.sendDraft(leo2?.id ?? UUID()) // refuses once: "Ok!" came after the draft
         let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = 'John is typing'; true")
         let sentBefore = anyway.count + 1
