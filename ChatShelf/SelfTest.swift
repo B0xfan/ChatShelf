@@ -395,11 +395,14 @@ enum SelfTest {
 
         model.setQuiet(false)
         let postedBefore = model.notifier.posted.count
-        let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "See you at 4.\nThanks!"])
+        let draft = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "See you at 4.\n\nThanks!"])
         let typed = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
+        let sentByPage = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.sent.length") as? Int
         let drafted = draft["result"] as? JSONObject
-        report.check("agent types a reply without sending it", drafted?["drafted"] as? Bool == true && drafted?["sent"] as? Bool == false
-                     && typed == "See you at 4. Thanks!", "\(draft) typed \(typed ?? "nil")")
+        // The test page sends on Enter, as WhatsApp does: a line break typed as Enter would show up in `sent`.
+        report.check("agent types a reply with its line breaks, without sending it", drafted?["drafted"] as? Bool == true
+                     && drafted?["sent"] as? Bool == false && typed == "See you at 4.\n\nThanks!" && sentByPage == 0,
+                     "\(draft) typed \(typed ?? "nil") sent \(sentByPage ?? -1)")
         let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other"])
         report.check("agent never overwrites text already in the box", (again["error"] as? JSONObject)?["code"] as? String == "busy", "\(again)")
         let agentNotice = model.notifier.posted.last
@@ -477,6 +480,29 @@ enum SelfTest {
         report.check("turning agent access off ends a waiting agent's wait with the plain message",
                      (cutReply["error"] as? JSONObject)?["message"] as? String == "Agent access is turned off in Chat Shelf." && cutAfter < 3,
                      "\(cutReply) \(cutAfter)")
+
+        // A number with no chat yet: the page goes to WhatsApp's send?phone= address and the reply is typed into the new chat.
+        let firstPage = model.pages[model.accounts[0].id]
+        let fresh = await ask("reply draft", ["account": account, "chat": "+506 8734 9268", "text": "Hola\nHi"])
+        let freshBox = try? await firstPage?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
+        let freshSent = try? await firstPage?.webView.evaluateJavaScript("chatShelfTest.sent.length") as? Int
+        report.check("agent starts a new chat by phone number and types the reply there, without sending it",
+                     (fresh["result"] as? JSONObject)?["drafted"] as? Bool == true && (fresh["result"] as? JSONObject)?["sent"] as? Bool == false
+                     && freshBox == "Hola\nHi" && freshSent == 0, "\(fresh) box \(freshBox ?? "nil") sent \(freshSent ?? -1)")
+        let reread = (await ask("chats read", ["account": account, "chat": "+50687349268"])["result"] as? JSONObject) ?? [:]
+        report.check("agent reads a chat by its number, with the reply waiting in its box",
+                     reread["draft"] as? String == "Hola\nHi" && (reread["messages"] as? [JSONObject])?.isEmpty == true, "\(reread)")
+        let invalid = await ask("reply draft", ["account": account, "chat": "+506 0000 0000", "text": "Hola"])
+        let invalidError = invalid["error"] as? JSONObject
+        report.check("a number that is not on WhatsApp gets a clear error and nothing typed",
+                     invalidError?["code"] as? String == "not_found"
+                     && (invalidError?["message"] as? String ?? "").contains("Phone number shared via url is invalid."), "\(invalid)")
+        let local = await ask("reply draft", ["account": account, "chat": "8734 9268", "text": "Hola"])
+        report.check("a number without its + country code is never guessed", (local["error"] as? JSONObject)?["code"] as? String == "not_found",
+                     "\(local)")
+        let loadsBefore = firstPage?.loads ?? 0
+        firstPage?.load()
+        _ = await waitUntil { (firstPage?.loads ?? 0) > loadsBefore }
     }
 
     /// Reply from a notification: typed into that chat's box (never sent), refused when the box already has text.
@@ -494,13 +520,13 @@ enum SelfTest {
         let typedAt = Date(), agentDone = await agentFirst.value
         let box = try? await model.pages[id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a reply from a notification goes into that chat's box and shows that account", marked && typed
-                     && box == "Yes, it's yours. Saturday 9am" && model.state.book.selectedID == id, "\(typed) \(box ?? "nil")")
+                     && box == "Yes, it's yours.\nSaturday 9am" && model.state.book.selectedID == id, "\(typed) \(box ?? "nil")")
         report.check("a reply from a notification waits its turn behind agents", typedAt > agentDone, "\(typedAt) \(agentDone)")
         let postedBefore = model.notifier.posted.count
         let again = await model.replyFromNotification("Other", chat: "Ana", in: id)
         let kept = try? await model.pages[id]?.webView.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a reply from a notification never replaces text already in the box, and says so", !again
-                     && kept == "Yes, it's yours. Saturday 9am" && model.notifier.posted.count == postedBefore + 1
+                     && kept == "Yes, it's yours.\nSaturday 9am" && model.notifier.posted.count == postedBefore + 1
                      && model.notifier.posted.last?.notice.title == "Your reply wasn't typed into Ana", "\(again) \(kept ?? "nil")")
         // A page still loading gets time: the reply is typed once the chat list shows.
         let webView = model.pages[id]?.webView

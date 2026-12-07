@@ -5,7 +5,9 @@ import Foundation
 enum FakePage {
     static let baseURL = URL(string: "https://chatshelf-selftest.invalid/")!
 
-    static func html(name: String, unread: Int) -> String {
+    /// With `phone` (digits only), the page opens like WhatsApp Web's `send?phone=` address: a new chat with that number,
+    /// or WhatsApp's "invalid number" box for a number that starts 5060000 (not on WhatsApp).
+    static func html(name: String, unread: Int, phone: String? = nil) -> String {
         let safe = name
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -55,6 +57,23 @@ enum FakePage {
             setTimeout(function () { if (main.querySelector("header span").getAttribute("title") === name) { render(chats[name].messages); } }, 400);
             main.querySelector("footer [contenteditable]").textContent = "";
           }
+          // Like WhatsApp Web: Enter (without Shift) sends what is in the box. So does the Enter-like "new paragraph" input.
+          function send() {
+            var box = document.querySelector("#main footer [contenteditable]"), text = box.innerText.trim();
+            if (!text) { return; }
+            var name = document.querySelector("#main header span").getAttribute("title");
+            if (chats[name]) { chats[name].messages.push(["Me", text, true]); }
+            var out = document.createElement("div");
+            out.className = "message-out";
+            out.innerHTML = '<div class="copyable-text" data-pre-plain-text="[16:09, 12/5/2026] Me: "><span class="selectable-text"></span></div>';
+            out.querySelector("span").textContent = text;
+            document.querySelector("#main .log").appendChild(out);
+            box.textContent = "";
+            window.chatShelfTest.sent.push(text);
+          }
+          var composer = document.querySelector("#main footer [contenteditable]");
+          composer.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+          composer.addEventListener("beforeinput", function (e) { if (e.inputType === "insertParagraph") { e.preventDefault(); send(); } });
           document.getElementById("pane-side").innerHTML = Object.keys(chats).map(function (name) {
             var c = chats[name], last = c.messages[c.messages.length - 1][1];
             return '<div role="listitem"><div tabindex="-1"><div class="cell"><span dir="auto" title="' + name + '">' + name + '</span>' +
@@ -65,13 +84,31 @@ enum FakePage {
           Array.prototype.forEach.call(document.querySelectorAll("#pane-side .cell"), function (cell) {
             cell.addEventListener("mousedown", function () { openChat(cell.querySelector("span[title]").getAttribute("title")); });
           });
+          // Like WhatsApp Web's send?phone= address: a short "Starting chat" box, then the chat, or the invalid-number box.
+          var phone = "\(phone ?? "")";
+          if (phone) {
+            var starting = document.createElement("div");
+            starting.setAttribute("role", "dialog");
+            starting.textContent = "Starting chat";
+            document.body.appendChild(starting);
+            setTimeout(function () {
+              if (phone.indexOf("5060000") === 0) {
+                starting.innerHTML = "Phone number shared via url is invalid.<button>OK</button>";
+                return;
+              }
+              starting.remove();
+              chats["+" + phone] = { unread: 0, messages: [] };
+              openChat("+" + phone);
+            }, 600);
+          }
         </script>
         <script>
           window.chatShelfTest = {
             setUnread: function (n) { document.title = n > 0 ? "(" + n + ") WhatsApp" : "WhatsApp"; return document.title; },
             notify: function (title, body) { new Notification(title, { body: body }); return true; },
             permission: function () { return Notification.permission; },
-            draft: function () { return document.querySelector("#main footer [contenteditable]").textContent; },
+            draft: function () { return document.querySelector("#main footer [contenteditable]").innerText.replace(/\n+$/, ""); },
+            sent: [],
             // Swaps the chat list for a stand-in of WhatsApp's QR code, and back.
             signOut: function () { var list = document.getElementById("pane-side"); if (list) { list.id = "pane-side-hidden"; }
               if (!document.querySelector("[data-ref]")) { var code = document.createElement("div"); code.setAttribute("data-ref", "test"); document.body.appendChild(code); }
