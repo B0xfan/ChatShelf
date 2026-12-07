@@ -259,7 +259,13 @@ final class ShelfModel: ObservableObject {
             }
             guard (failure as? AgentError)?.code == "not_ready" else { break }
         }
-        if let failure {
+        if let failure, (failure as? AgentError)?.code == "sent" {
+            // WhatsApp sent while it was typed: no clipboard copy, which would invite sending it twice.
+            if let notice = WebNotification(body: ["title": "Part of your reply to \(chat) may have been sent",
+                                                   "body": "Check the chat before you send anything else.", "tag": "reply-failed"]) {
+                notifier.post(notice, for: account, sound: false, kind: .plain)
+            }
+        } else if let failure {
             // Never lose what was typed: it goes on the clipboard (not in test runs), and a notice says why.
             if mode == .real {
                 NSPasteboard.general.clearContents()
