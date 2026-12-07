@@ -10,6 +10,7 @@ enum PhoneSelfTest {
         guard model.mode == .test else { return }
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--selftest") {
+            setvbuf(stdout, nil, _IOLBF, 0)   // each line shows at once, so a stalled run still shows the checks before the stall
             let failures = await run(model)
             await model.cleanUpTestRun()
             exit(failures == 0 ? 0 : 1)
@@ -91,6 +92,9 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
         check("sign-out shows the sign-in help", await eventually { model.signedOut.contains(shop.id) })
         check("the sign-in page gets computer width", await viewport(model.pages[shop.id], becomes: "width=1024"))
+        // The QR code is taken away for this check and put back after (signOut), or signIn() would only rename the list, which the page doesn't notice.
+        await js(model.pages[shop.id], "document.querySelectorAll('[data-ref]').forEach(e => e.remove()); document.body.insertAdjacentHTML('beforeend', '<a id=cs-skip onclick=\\'this.dataset.done=1\\'>Continue to WhatsApp Web</a>')")
+        check("WhatsApp's Download WhatsApp page is skipped", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("const s = document.getElementById('cs-skip'); s.remove(); chatShelfTest.signOut(); s.dataset.done === '1'")) as? Bool == true)
         check("sign-out sends one notice", model.notifier.posted.count == posted + 1 && model.notifier.posted.last?.kind == .notice)
         model.leaving(background: true)
         check("leaving while signing in keeps the page running a short while", model.keepRunningTask != .invalid)
