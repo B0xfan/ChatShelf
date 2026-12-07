@@ -107,7 +107,7 @@ enum FakePage {
             setUnread: function (n) { document.title = n > 0 ? "(" + n + ") WhatsApp" : "WhatsApp"; return document.title; },
             notify: function (title, body) { new Notification(title, { body: body }); return true; },
             permission: function () { return Notification.permission; },
-            draft: function () { return document.querySelector("#main footer [contenteditable]").innerText.replace(/\n+$/, ""); },
+            draft: function () { return document.querySelector("#main footer [contenteditable]").innerText.replace(/\\n+$/, ""); },
             sent: [],
             // Swaps the chat list for a stand-in of WhatsApp's QR code, and back.
             signOut: function () { var list = document.getElementById("pane-side"); if (list) { list.id = "pane-side-hidden"; }
