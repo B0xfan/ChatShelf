@@ -10,6 +10,7 @@ enum PhoneSelfTest {
         guard model.mode == .test else { return }
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--selftest") {
+            setvbuf(stdout, nil, _IOLBF, 0)   // each line shows at once, so a stalled run still shows the checks before the stall
             let failures = await run(model)
             await model.cleanUpTestRun()
             exit(failures == 0 ? 0 : 1)
