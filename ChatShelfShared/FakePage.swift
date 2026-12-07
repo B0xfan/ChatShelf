@@ -31,7 +31,7 @@ enum FakePage {
           <h1>\(safe) WhatsApp would appear here</h1>
           <p>Test page. Not a real login.</p>
         </main>
-        <div id="fake-chats" style="position: absolute; left: -10000px; top: 0; width: 400px; min-width: 748px;">
+        <div id="fake-chats" style="position: absolute; left: -10000px; top: 0; width: 400px; min-width: 748px; overflow: hidden;">
           <div id="pane-side"></div>
           <div id="main"><header><span dir="auto" title=""></span></header><div class="log"></div>
             <footer><div contenteditable="true" role="textbox"></div></footer></div>

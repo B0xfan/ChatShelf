@@ -316,7 +316,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const style = document.createElement('style');
       style.textContent = `
         html.cs-one, html.cs-one body, html.cs-one [data-cs-up] { min-width: 0 !important; }
-        html.cs-one [data-cs-row] { display: block !important; width: 100% !important; min-width: 0 !important; position: relative !important; }
+        /* Measured on John's phone: the open chat sat 64 points left (cut off left, empty strip right) because its row, which only
+           hides what sticks out, had been scrolled sideways. Clipped instead, it cannot be scrolled at all. */
+        html.cs-one [data-cs-row] { display: block !important; width: 100% !important; min-width: 0 !important; position: relative !important;
+          overflow: clip !important; }
         html.cs-one [data-cs-hide] { display: none !important; }
         /* The side not shown keeps its size, so WhatsApp can scroll a chat to its newest message while it opens. */
         html.cs-one [data-cs-off] { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important;
@@ -342,18 +345,38 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
-        html.cs-one #main header { padding-left: var(--cs-back, 64px) !important; }
+        /* John's screenshot of the WhatsApp app: no white bar, glass buttons on the chat's own colour: a round Back, a small photo
+           and the name in bold, and video and call together in one pill (the menu goes; its choices are in contact info).
+           The bar stays above the messages rather than over them, so it never covers the first message or the date. */
+        html.cs-one #main header { padding-left: var(--cs-back, 56px) !important; background: #f4f1ec !important; box-shadow: none !important; border: 0 !important; }
+        html.cs-one #main header::before, html.cs-one #main header::after { display: none !important; }
+        html.cs-one #main header > div:first-child > div:first-child, html.cs-one #main header > div:first-child > div:first-child * {
+          width: 32px !important; height: 32px !important; min-width: 0 !important; }
+        html.cs-one #main header > div:first-child > div:first-child { padding-right: 8px !important; }
+        /* The name: John's 8:28 screenshot showed it plain, so WhatsApp's name has no title here; the first line of text is the name. */
+        html.cs-one #main header > div:first-child span[title], html.cs-one #main header > div:first-child > div:last-child > div:first-child,
+          html.cs-one #main header > div:first-child > div:last-child > div:first-child * { font-weight: 600 !important; }
+        /* The pill's shadow was cut into a box by the space around it. */
+        html.cs-one #main header > div:last-child { overflow: visible !important; }
+        html.cs-one #main header > div:last-child > div { padding: 0 4px !important; border-radius: 999px !important; }
+        /* Out of sight but kept in place: closing a chat may still need its menu, which opens where the button is. */
+        html.cs-one #main header > div:last-child > div > div:last-child { position: absolute !important; right: 0 !important; opacity: 0 !important; pointer-events: none !important; }
+        html.cs-one #main header > div:last-child > div, #cs-back { background: rgba(255,255,255,.6) !important; border: 1px solid rgba(255,255,255,.7) !important;
+          -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8); box-shadow: 0 2px 10px rgba(0,0,0,.08) !important; }
+        @media (prefers-color-scheme: dark) { html.cs-one #main header { background: #0b141a !important; }
+          html.cs-one #main header > div:last-child > div, #cs-back {
+          background: rgba(32,44,51,.6) !important; border-color: rgba(255,255,255,.12) !important; color: #e9edef !important; } }
         /* Measured on John's phone: the four buttons took 216 of 292 points and the name got none. Like the WhatsApp app,
            the name takes the room left; Search goes (in the app it is under contact info) and the buttons sit closer. */
         html.cs-one #main header > div:first-child, html.cs-one #main header > div:first-child > div:last-child {
           flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
         html.cs-one #main header > div:last-child > div > div { margin-left: 2px !important; }
         html.cs-one #main header > div:last-child > div > div:has([data-icon*="search"], [aria-label="Search"], [aria-label="Buscar"]) { display: none !important; }
-        #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
-          border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
-          align-items: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
+        #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 38px; min-width: 38px; padding: 0 7px;
+          border-radius: 19px; color: #000; align-items: center; justify-content: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
+        #cs-back span:empty { display: none; }
+        #cs-back:has(span:not(:empty)) { padding-right: 12px; }
         html.cs-one.cs-chat:not(.cs-panel) #cs-back { display: flex; }
-        @media (prefers-color-scheme: dark) { #cs-back { background: #202c33; color: #e9edef; border-color: #313d45; } }
       `;
       const back = document.createElement('button');
       back.id = 'cs-back';
@@ -437,12 +460,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.
         const count = unread ? unread[1] : '';
         if (back.lastChild.textContent !== count) back.lastChild.textContent = count;
-        const room = back.offsetWidth ? back.offsetWidth + 16 + 'px' : '';
+        const room = back.offsetWidth ? back.offsetWidth + 18 + 'px' : '';
         if (room && html.style.getPropertyValue('--cs-back') !== room) html.style.setProperty('--cs-back', room);
         back.setAttribute('aria-label', count ? `Back to chats, ${count} unread` : 'Back to chats');
         const header = main && main.querySelector('header');
         const r = header && header.getBoundingClientRect();
-        back.style.top = Math.max(6, r ? r.top + (r.height - 40) / 2 : 8) + 'px';
+        back.style.top = Math.max(6, r ? r.top + (r.height - back.offsetHeight) / 2 : 8) + 'px';
       };
       // John: switching was "very sharp". Like an iPhone app, the next screen slides in from the right over the last one,
       // which moves a little left; going back reverses it. Held at the end until the marks are swapped, so nothing flashes.
