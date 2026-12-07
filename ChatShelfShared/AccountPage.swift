@@ -285,10 +285,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             chain.push(box(n) + '\n    beside: ' + [...n.parentElement.children].filter(c => c !== n).map(box).join('\n            '));
           const wide = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 2; });
           const title = side && side.querySelector('span[title]');
+          // John could not open Archived: where it sits, and the row's columns with Chat Shelf's marks.
+          const arch = [...document.querySelectorAll('body *')].find(e => !e.children.length && /^(archived|archivados?)$/i.test(e.textContent.trim()));
+          const archChain = []; for (let n = arch; n && n !== html; n = n.parentElement) archChain.push(box(n));
+          const archAt = arch ? (() => { const r = arch.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t === arch || arch.contains(t) ? 'self' : t ? box(t) : 'none'; })() : null;
+          const columns = document.querySelector('[data-cs-row]') ? [...document.querySelector('[data-cs-row]').children].map(c => box(c) + ' kids:' + c.childElementCount + ' text:' + c.textContent.trim().length) : [];
           return JSON.stringify({ innerWidth, screen: screen.width, scale: visualViewport ? visualViewport.scale : null,
             pageWidth: document.documentElement.scrollWidth, viewport: [...document.querySelectorAll('meta[name=viewport]')].map(m => m.content),
             classes: document.documentElement.className, platform: navigator.platform, signedIn: !!side,
-            nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain,
+            nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, archChain, archAt, columns, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain,
             header: under(main && main.querySelector('header'), 4), media, rowOut: rowOf('.message-out .copyable-text'), rowIn: rowOf('.message-in .copyable-text'),
             lastRows: main ? [...main.querySelectorAll('[role=row]')].slice(-2).map(r => under(r, 5)) : [],
             icons: main ? [...main.querySelectorAll('header [data-icon]')].map(i => i.getAttribute('data-icon')) : [] }, null, 1);
