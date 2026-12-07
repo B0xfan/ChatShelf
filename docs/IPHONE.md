@@ -70,6 +70,6 @@
 
 ## Status 2026-12-06 16:20 CST
 - John confirmed: the chat's name shows in the top bar.
-- Measured in Fabi's chat: each message row had WhatsApp's computer gutters (62 left, 57 right, 233 of 352 left) and the GIF box was 336 wide, so it ran off the right. Fixed (ccce489, review fixes 53acbbc): gutters 14 each side; a box holding a photo, GIF or video is never wider than its row, in CSS (the old one-time check missed a box that grew later). Self-test now builds the GIF like a real row and checks a box that grows later.
+- Measured in a one-to-one chat: each message row had WhatsApp's computer gutters (62 left, 57 right, 233 of 352 left) and the GIF box was 336 wide, so it ran off the right. Fixed (ccce489, review fixes 53acbbc): gutters 14 each side; a box holding a photo, GIF or video is never wider than its row, in CSS (the old one-time check missed a box that grew later). Self-test now builds the GIF like a real row and checks a box that grows later.
 - Cloud run 47708892113 passed (Mac green, iPhone 0 failed, the three new checks pass). Installed on John's iPhone.
 - Still open: GIF shows white (still picture loaded, visible, full opacity; the report now records each picture's top edge, position, clipping and five boxes around it). Group chats not checked with the 14-point gutter (WhatsApp may put sender photos there).

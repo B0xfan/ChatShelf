@@ -413,8 +413,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         for (const v of main ? main.querySelectorAll('[role=row] video:not([data-cs-play])') : []) {
           if (!v.muted) continue;
           v.setAttribute('data-cs-play', '');
-          v.loop = true;
+          v.loop = v.autoplay = true;   // autoplay also covers WhatsApp swapping the video's source later
           v.play().catch(() => {});
+          // A silent video note the user turns the sound on for plays once, not on repeat.
+          v.addEventListener('volumechange', () => { if (!v.muted) v.loop = false; });
         }
         const unread = /^\((\d+)\)/.exec(document.title);
         // Only written when it changes: writing the button's text is itself a page change, which would call this again.

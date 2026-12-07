@@ -140,8 +140,9 @@ enum PhoneSelfTest {
         check("a message is at most three quarters of the screen wide, like the WhatsApp app", await pageBecomes("document.querySelector('#cs-gif > div > div > div > div > div').getBoundingClientRect().width <= innerWidth * 0.77"))
         check("messages use the phone's narrow side gutters", await pageBecomes("parseFloat(getComputedStyle(document.querySelector('#cs-gif > div > div > div > div')).paddingLeft) <= 16"))
         // A GIF arrives as a silent video; like the WhatsApp app it plays by itself and loops.
-        await js(model.pages[shop.id], "document.querySelector('#cs-gif img').insertAdjacentHTML('afterend', '<video muted playsinline></video>')")
-        check("a GIF plays by itself and loops", await pageBecomes("document.querySelector('#cs-gif video').hasAttribute('data-cs-play') && document.querySelector('#cs-gif video').loop"))
+        await js(model.pages[shop.id], "document.querySelector('#cs-gif img').insertAdjacentHTML('afterend', '<video muted playsinline></video><video id=cs-sound playsinline></video>')")
+        check("a GIF plays by itself and loops", await pageBecomes("document.querySelector('#cs-gif video').hasAttribute('data-cs-play') && document.querySelector('#cs-gif video').loop && document.querySelector('#cs-gif video').autoplay"))
+        check("a video with sound is not started", await page("!document.getElementById('cs-sound').loop && !document.getElementById('cs-sound').autoplay"))
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
