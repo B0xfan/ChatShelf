@@ -53,9 +53,9 @@ enum Bridge {
         }
       }).observe(document, { childList: true, subtree: true });
       // WhatsApp's message menu could open past the bottom of the window, so Delete couldn't be reached (John, Mac):
-      // a menu that runs off the bottom is moved up into the window.
+      // a menu that runs off the bottom is moved up into the window. Menus hold li items; the message list (also role=application) holds rows.
       function fitMenus() {
-        document.querySelectorAll("[role=application], [role=menu]").forEach(function (m) {
+        document.querySelectorAll("[role=application]:has(li):not(:has([role=row])), [role=menu]").forEach(function (m) {
           m.style.translate = "";
           var r = m.getBoundingClientRect(), up = Math.min(r.bottom - (innerHeight - 8), r.top - 8);
           if (r.height && up > 0) { m.style.translate = "0 " + -up + "px"; }

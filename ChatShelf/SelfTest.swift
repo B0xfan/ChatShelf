@@ -220,10 +220,15 @@ enum SelfTest {
 
         // A message menu that would run off the bottom of the window is moved up into it, so Delete can be reached
         if let page = model.pages[ids[0]] {
-            _ = try? await page.webView.evaluateJavaScript("document.body.insertAdjacentHTML('beforeend', '<div id=cs-menu role=application style=\\'position:fixed;left:0;height:200px;width:100px;top:' + (innerHeight - 50) + 'px\\'></div>'); document.body.click(); 0")
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            let fits = try? await page.webView.evaluateJavaScript("const m = document.getElementById('cs-menu'), r = m.getBoundingClientRect(); m.remove(); r.bottom <= innerHeight - 7 && r.top > 0")
-            report.check("a message menu running off the bottom is moved into the window", fits as? Bool == true)
+            _ = try? await page.webView.evaluateJavaScript("document.body.insertAdjacentHTML('beforeend', '<div id=cs-menu role=application style=\\'position:fixed;left:0;height:200px;width:100px;top:' + (innerHeight - 50) + 'px\\'><ul><li>Delete</li></ul></div>'); document.body.click(); 0")
+            // The page is out of its window by now, so WebKit slows its timers: wait rather than read once.
+            var inside = false
+            for _ in 0..<50 where !inside {
+                inside = (try? await page.webView.evaluateJavaScript("(() => { const r = document.getElementById('cs-menu').getBoundingClientRect(); return r.bottom <= innerHeight - 7 && r.top > 0 })()")) as? Bool == true
+                if !inside { try? await Task.sleep(nanoseconds: 100_000_000) }
+            }
+            _ = try? await page.webView.evaluateJavaScript("document.getElementById('cs-menu').remove(); 0")
+            report.check("a message menu running off the bottom is moved into the window", inside)
         }
 
         // A download link saves the file (to a throwaway folder in test runs), and a second one never overwrites the first
