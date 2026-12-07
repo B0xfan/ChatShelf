@@ -340,12 +340,16 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         /* John's screenshot of the WhatsApp app: no white bar, glass buttons on the chat's own colour: a round Back, a small photo
            and the name in bold, and video and call together in one pill (the menu goes; its choices are in contact info).
            The bar stays above the messages rather than over them, so it never covers the first message or the date. */
-        html.cs-one #main header { padding-left: var(--cs-back, 56px) !important; background: #efeae2 !important; box-shadow: none !important; border: 0 !important; }
+        html.cs-one #main header { padding-left: var(--cs-back, 56px) !important; background: #f4f1ec !important; box-shadow: none !important; border: 0 !important; }
         html.cs-one #main header::before, html.cs-one #main header::after { display: none !important; }
         html.cs-one #main header > div:first-child > div:first-child, html.cs-one #main header > div:first-child > div:first-child * {
           width: 32px !important; height: 32px !important; min-width: 0 !important; }
         html.cs-one #main header > div:first-child > div:first-child { padding-right: 8px !important; }
-        html.cs-one #main header > div:first-child span[title] { font-weight: 600 !important; }
+        /* The name: John's 8:28 screenshot showed it plain, so WhatsApp's name has no title here; the first line of text is the name. */
+        html.cs-one #main header > div:first-child span[title], html.cs-one #main header > div:first-child > div:last-child > div:first-child,
+          html.cs-one #main header > div:first-child > div:last-child > div:first-child * { font-weight: 600 !important; }
+        /* The pill's shadow was cut into a box by the space around it. */
+        html.cs-one #main header > div:last-child { overflow: visible !important; }
         html.cs-one #main header > div:last-child > div { padding: 0 4px !important; border-radius: 999px !important; }
         /* Out of sight but kept in place: closing a chat may still need its menu, which opens where the button is. */
         html.cs-one #main header > div:last-child > div > div:last-child { position: absolute !important; right: 0 !important; opacity: 0 !important; pointer-events: none !important; }

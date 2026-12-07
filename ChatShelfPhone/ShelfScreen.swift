@@ -94,6 +94,10 @@ struct ShelfScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !chatOpen { AccountBar(model: model) }
         }
+        // An open chat's colour behind the clock and the home bar, not white strips (John's 8:28 screenshot).
+        .background((chatOpen ? PhoneTheme.chatBackground : Color(.systemBackground)).ignoresSafeArea())
+        // Chat Shelf's title and account bar went in one step as a chat slid in, so the page jumped: they move with the slide.
+        .animation(.smooth(duration: 0.35), value: chatOpen)
     }
 }
 
