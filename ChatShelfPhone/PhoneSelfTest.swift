@@ -126,9 +126,10 @@ enum PhoneSelfTest {
               el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
               el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [t], bubbles: true, cancelable: true })); })()
             """)
+        check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.querySelector('[data-cs-leave=under] #pane-side')"))
         check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
-        check("the open chat replaces the list",
-              await page("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
+        check("the open chat replaces the list once the slide ends",
+              await pageBecomes("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
         // The test page redraws its messages 400 ms after a chat opens, which would wipe the row below.
         try? await Task.sleep(nanoseconds: 700_000_000)
         // A GIF row as on John's phone: four boxes down sits the row with computer gutters (62 left, 57 right), then a 336-wide box.
@@ -145,6 +146,8 @@ enum PhoneSelfTest {
         check("a video with sound is not started", await page("!document.getElementById('cs-sound').loop && !document.getElementById('cs-sound').autoplay"))
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
+        // The chat is closed in WhatsApp only after it has slid away, so it still shows its messages while leaving.
+        check("back slides the chat off the list, still showing it", await pageBecomes("!!document.querySelector('[data-cs-leave=over] #main')"))
         check("back returns to the chat list", await eventually { !model.openChats.contains(shop.id) })
         // Checked again after the moment in which a tap's late reopen could have fired.
         try? await Task.sleep(nanoseconds: 600_000_000)

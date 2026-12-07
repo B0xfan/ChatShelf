@@ -319,24 +319,28 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-search body { opacity: 0 !important; }
         html.cs-one [data-cs-pane] { width: 100% !important; max-width: none !important; min-width: 0 !important; height: 100% !important;
           flex: none !important; position: relative !important; inset: auto !important; transform: none !important; z-index: 1 !important; }
+        /* The screen being left, while the next one slides over it (under) or it slides off the next one (over). */
+        html.cs-one [data-cs-pane][data-cs-leave] { position: absolute !important; inset: 0 !important; pointer-events: none !important; }
+        html.cs-one [data-cs-pane][data-cs-leave=under] { z-index: 0 !important; }
+        html.cs-one [data-cs-pane][data-cs-leave=over] { z-index: 2 !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
            a box holding a photo, GIF or video is never wider than its row (text bubbles and emoji keep WhatsApp's own limits). */
-        html.cs-one.cs-chat #main [role=row] > div > div > div > div { padding-left: 14px !important; padding-right: 14px !important; }
+        html.cs-one #main [role=row] > div > div > div > div { padding-left: 14px !important; padding-right: 14px !important; }
         /* John's screenshot of the WhatsApp app: a message, GIFs included, is at most about three quarters (76%) of the screen wide. */
-        html.cs-one.cs-chat #main [role=row] > div > div > div > div > * { max-width: 76vw !important; }
-        html.cs-one.cs-chat #main [role=row] :is(:has(img[src^="blob:"], video), img, video):not([role=row] > div > div > div > div > *) { max-width: 100% !important; }
-        html.cs-one.cs-chat #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
+        html.cs-one #main [role=row] > div > div > div > div > * { max-width: 76vw !important; }
+        html.cs-one #main [role=row] :is(:has(img[src^="blob:"], video), img, video):not([role=row] > div > div > div > div > *) { max-width: 100% !important; }
+        html.cs-one #main [role=row] :is(img[src^="blob:"], video) { object-fit: cover; }
         /* iPhone's own font, as in the WhatsApp app (WhatsApp Web asks for Segoe UI or Helvetica). Code keeps its fixed-width font. */
         html.cs-one body, html.cs-one body *:not(code):not(pre) { font-family: -apple-system, system-ui, sans-serif !important; }
-        html.cs-one.cs-chat #main header { padding-left: var(--cs-back, 64px) !important; }
+        html.cs-one #main header { padding-left: var(--cs-back, 64px) !important; }
         /* Measured on John's phone: the four buttons took 216 of 292 points and the name got none. Like the WhatsApp app,
            the name takes the room left; Search goes (in the app it is under contact info) and the buttons sit closer. */
-        html.cs-one.cs-chat #main header > div:first-child, html.cs-one.cs-chat #main header > div:first-child > div:last-child {
+        html.cs-one #main header > div:first-child, html.cs-one #main header > div:first-child > div:last-child {
           flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
-        html.cs-one.cs-chat #main header > div:last-child > div > div { margin-left: 2px !important; }
-        html.cs-one.cs-chat #main header > div:last-child > div > div:has([data-icon*="search"], [aria-label="Search"], [aria-label="Buscar"]) { display: none !important; }
+        html.cs-one #main header > div:last-child > div > div { margin-left: 2px !important; }
+        html.cs-one #main header > div:last-child > div > div:has([data-icon*="search"], [aria-label="Search"], [aria-label="Buscar"]) { display: none !important; }
         #cs-back { display: none; position: fixed; left: 8px; top: 8px; z-index: 2147483647; height: 40px; padding: 0 12px 0 6px;
           border-radius: 20px; border: 1px solid #E5E5EA; background: #fff; color: #000; box-shadow: 0 2px 8px rgba(0,0,0,.08);
           align-items: center; gap: 2px; font: 600 17px -apple-system, system-ui, sans-serif; }
@@ -390,9 +394,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => c.childElementCount && c.textContent.trim());
         html.classList.toggle('cs-panel', !!panel);
         const keep = panel || chat || list;
+        if (keep !== shown) slide(keep);
         // Marks are only written when missing: WhatsApp's page changes many times a second.
         for (const c of row.children) {
-          const [add, drop] = c === keep ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
+          const [add, drop] = c === keep || c === leaving ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
           if (!c.hasAttribute(add)) c.setAttribute(add, '');
           if (c.hasAttribute(drop)) c.removeAttribute(drop);
         }
@@ -431,6 +436,33 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         const r = header && header.getBoundingClientRect();
         back.style.top = Math.max(6, r ? r.top + (r.height - 40) / 2 : 8) + 'px';
       };
+      // John: switching was "very sharp". Like an iPhone app, the next screen slides in from the right over the last one,
+      // which moves a little left; going back reverses it. Held at the end until the marks are swapped, so nothing flashes.
+      let shown = null, leaving = null, moves = [];
+      const slideMs = 350;
+      const slide = (to) => {
+        const from = shown;
+        shown = to;
+        moves.forEach(a => a.cancel()); moves = [];
+        if (leaving) { leaving.removeAttribute('data-cs-leave'); leaving = null; }
+        if (!from || from.parentElement !== row || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const kids = [...row.children], ahead = kids.indexOf(to) > kids.indexOf(from);
+        leaving = from;
+        from.setAttribute('data-cs-leave', ahead ? 'under' : 'over');
+        const timing = { duration: slideMs, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
+        const [top, low] = ahead ? [to, from] : [from, to];
+        moves = [top.animate({ translate: ahead ? ['100% 0', '0 0'] : ['0 0', '100% 0'] }, timing),
+                 low.animate({ translate: ahead ? ['0 0', '-30% 0'] : ['-30% 0', '0 0'] }, timing)];
+        if (ahead && to === paneOf(document.getElementById('main'))) moves.push(back.animate({ opacity: [0, 1] }, timing));
+        moves[0].onfinish = () => {
+          const done = moves;
+          moves = [];
+          if (leaving) leaving.removeAttribute('data-cs-leave');
+          leaving = null;
+          mark();
+          done.forEach(a => a.cancel());
+        };
+      };
       const setView = (next) => {
         const changed = next !== view;
         view = next;
@@ -447,21 +479,26 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       const closeChat = () => {
         closedAt = Date.now();
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
         lastMain = document.getElementById('main'); lastKey = chatKey(lastMain);
         setView('list');
-        // If WhatsApp ignored Escape, its chat menu has Close chat.
+        // After the slide, so the chat leaving the screen still shows its messages, not WhatsApp's empty panel.
+        // Not if another chat was opened in the meantime.
         setTimeout(() => {
-          const icon = document.getElementById('main') && document.querySelector('#main header [data-icon="menu"], #main header [aria-label="Menu"], #main header [title="Menu"]');
-          const menu = icon && (icon.closest('button, [role=button]') || icon);
-          if (!menu || view !== 'list') return;
-          menu.click();
+          if (view !== 'list') return;
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+          // If WhatsApp ignored Escape, its chat menu has Close chat.
           setTimeout(() => {
-            const item = [...document.querySelectorAll('[role=application] li, [role=menuitem], li[role=button]')]
-              .find(e => /^(close chat|cerrar chat)$/i.test(e.textContent.trim()));
-            (item || menu).click();   // no Close chat: shut the menu again
-          }, 250);
-        }, 300);
+            const icon = document.getElementById('main') && document.querySelector('#main header [data-icon="menu"], #main header [aria-label="Menu"], #main header [title="Menu"]');
+            const menu = icon && (icon.closest('button, [role=button]') || icon);
+            if (!menu || view !== 'list') return;
+            menu.click();
+            setTimeout(() => {
+              const item = [...document.querySelectorAll('[role=application] li, [role=menuitem], li[role=button]')]
+                .find(e => /^(close chat|cerrar chat)$/i.test(e.textContent.trim()));
+              (item || menu).click();   // no Close chat: shut the menu again
+            }, 250);
+          }, 300);
+        }, moves.length ? slideMs : 0);
       };
       const tick = () => {
         queued = false;
