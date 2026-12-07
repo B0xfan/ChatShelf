@@ -52,6 +52,18 @@ enum Bridge {
           }
         }
       }).observe(document, { childList: true, subtree: true });
+      // WhatsApp's message menu could open past the bottom of the window, so Delete couldn't be reached (John, Mac):
+      // a menu that runs off the bottom is moved up into the window.
+      function fitMenus() {
+        document.querySelectorAll("[role=application], [role=menu]").forEach(function (m) {
+          m.style.translate = "";
+          var r = m.getBoundingClientRect(), up = Math.min(r.bottom - (innerHeight - 8), r.top - 8);
+          if (r.height && up > 0) { m.style.translate = "0 " + -up + "px"; }
+        });
+      }
+      ["click", "contextmenu"].forEach(function (type) {
+        document.addEventListener(type, function () { setTimeout(fitMenus, 80); setTimeout(fitMenus, 300); }, true);
+      });
       try {
         Object.defineProperty(window, "Notification", { value: ShelfNotification, writable: true, configurable: true });
       } catch (e) { window.Notification = ShelfNotification; }
