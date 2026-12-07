@@ -28,6 +28,17 @@ presses Send, Edit or Discard. Only his Send click sends; no agent command can s
 - Edit drops the English, which no longer matches; an agent can't replace a draft John changed or is editing.
   Removing an account drops its drafts.
 
+- `drafts discard --account --chat` lets an agent take its own outdated draft off (sends nothing; drafts John
+  changed or is editing stay).
+
+## Checked
+- Cloud run 47933694420 green (Mac self-test with the drafts checks, iPhone). Screens: drafts and drafts-empty,
+  light and dark, in the run's mac-shots. An earlier run failed once on the old "remove deletes its data store"
+  flake (docs/IPHONE.md) and once on an iPhone notice-layout check that passed before and after; neither touches drafts.
+- Installed 2026-12-07 (old app in ~/Backups/ChatShelf/Chat Shelf-20261207-162252.app). Both accounts present. A real
+  TEST draft to a Playa Pages chat landed in Drafts with WhatsApp's box left empty, survived an app restart, and
+  was discarded. Send was never pressed on a real chat: Send is checked only against the test page.
+
 ## Not built
 - iPhone version (Mac only), Send All.
 - English for a message that arrives after the draft: the red strip asks John to read it in the chat.

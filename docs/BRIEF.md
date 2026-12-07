@@ -42,7 +42,7 @@ no in-app purchases.
 - Main menu: Account menu with Command-1 to 9, Reload (Command-R), Quiet (Command-Shift-D),
   Appearance.
 - Agent door: a local socket plus the `chatshelf` command line and `chatshelf mcp` (an MCP server):
-  status, chats list, chats read, reply draft (adds to the Drafts page, never sends), settings show and set,
+  status, chats list, chats read, reply draft (adds to the Drafts page, never sends), drafts discard, settings show and set,
   notifications test, account show and reload. There is deliberately no send command: only the owner's
   Send click on the Drafts page sends (docs/DRAFTS.md).
   A chat can be named by phone number with its + country code: with no chat in the list, the account's
