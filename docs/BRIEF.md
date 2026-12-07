@@ -44,6 +44,10 @@ no in-app purchases.
 - Agent door: a local socket plus the `chatshelf` command line and `chatshelf mcp` (an MCP server):
   status, chats list, chats read, reply draft (types only, never sends), settings show and set,
   notifications test, account show and reload. There is deliberately no send command.
+  A chat can be named by phone number with its + country code: with no chat in the list, the account's
+  page loads WhatsApp's send?phone= address to start one (refused while John has text in a box).
+  Reply line breaks are typed like Shift+Enter, never Enter; `chats read` returns the waiting draft.
+  Checked live 2026-12-07: five new-number welcome drafts typed exact, nothing sent, and drafts survive a reload.
 - Camera and microphone, asked only when WhatsApp Web needs them (voice and video notes).
 
 ## Reference

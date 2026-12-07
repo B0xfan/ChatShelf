@@ -54,7 +54,7 @@
 - Found on John's phone: the 25% bigger text (pageZoom 1.25) laid WhatsApp out 440 wide with 352 on screen, so the right side was cut off. Fixed: once signed in, text size is the page's own scale (viewport initial-scale, locked), capped at 2x; Bigger stops at the cap. Accounts off screen go one column before they are shown.
 - Cloud run 47701252511 passed (Mac 47 tests, iPhone self-test 0 failed, incl. "page fits the screen"). Installed on John's iPhone.
 - Still to measure on the phone: layout report with the new build (phone was locked), and the open-chat screen (layout-report-chat.txt).
-- Phone-number chats not opening (Mac agent): another session is on it, branch fix/agent-open-chat.
+- Phone-number chats (Mac agent): fixed (fix/agent-open-chat), and new numbers can start a chat (feat/new-chat-by-number).
 
 ## Status 2026-12-06 15:36 CST
 - John: small text flashed first on open, a chat took two taps, a chat did not open at the newest or first unread message.
