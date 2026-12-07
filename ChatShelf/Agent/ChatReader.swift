@@ -205,7 +205,10 @@ enum ChatReader {
     if (op === "read") {
       await settled();
       if (openName() !== opened.name) { return fail("invalid", "the chat \\"" + opened.name + "\\" was closed while it was being read."); }
-      const draft = composer() ? (composer().innerText || "").replace(/\\n+$/, "") : "";
+      // WhatsApp's box holds one paragraph per line, and innerText puts a blank line between paragraphs: read it line by line.
+      const box = composer(), blocks = box ? Array.from(box.children).filter((el) => el.tagName === "P") : [];
+      const draft = !box ? "" : blocks.length ? blocks.map((p) => (p.innerText || "").replace(/\\n$/, "")).join("\\n")
+        : (box.innerText || "").replace(/\\n+$/, "");
       return { chat: opened.name, messages: messages(limit), draft: draft };
     }
     if (op === "draft") {
