@@ -33,12 +33,19 @@ enum Bridge {
       // Which screen shows: the QR code (signed out) or the chat list (signed in). Anything else, such as
       // loading or the code refreshing, says nothing, so the warning never flickers. Checked whenever the page
       // changes, not on a timer, because WebKit slows the timers of accounts in the background.
-      var screen = "";
+      var screen = "", continued = false;
       new MutationObserver(function () {
         // Signed in, the chat list stays put: one quick lookup by id, so WhatsApp's busy page isn't slowed.
         if (screen === "in" && document.getElementById("pane-side")) { return; }
         var now = document.getElementById("pane-side") ? "in" : (document.querySelector('\(signedOutSelector)') ? "out" : "");
         if (now && now !== screen) { screen = now; send({ type: "signin", signedIn: now === "in" }); }
+        // On iPhone, WhatsApp can open on its "Download WhatsApp" page instead of the sign-in page: skip it, once per load.
+        if (!now && !continued) {
+          var skip = Array.prototype.find.call(document.querySelectorAll("a, button, [role=button]"), function (b) {
+            return /^\\s*continu\\S* (to|a|para( o)?) whatsapp web\\s*$/i.test(b.textContent);
+          });
+          if (skip) { continued = true; skip.click(); }
+        }
       }).observe(document, { childList: true, subtree: true });
       try {
         Object.defineProperty(window, "Notification", { value: ShelfNotification, writable: true, configurable: true });

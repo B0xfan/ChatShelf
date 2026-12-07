@@ -91,6 +91,8 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
         check("sign-out shows the sign-in help", await eventually { model.signedOut.contains(shop.id) })
         check("the sign-in page gets computer width", await viewport(model.pages[shop.id], becomes: "width=1024"))
+        await js(model.pages[shop.id], "document.querySelectorAll('[data-ref]').forEach(e => e.remove()); document.body.insertAdjacentHTML('beforeend', '<a id=cs-skip onclick=\\'this.dataset.done=1\\'>Continue to WhatsApp Web</a>')")
+        check("WhatsApp's Download WhatsApp page is skipped", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("const s = document.getElementById('cs-skip'); s.remove(); s.dataset.done === '1'")) as? Bool == true)
         check("sign-out sends one notice", model.notifier.posted.count == posted + 1 && model.notifier.posted.last?.kind == .notice)
         model.leaving(background: true)
         check("leaving while signing in keeps the page running a short while", model.keepRunningTask != .invalid)
