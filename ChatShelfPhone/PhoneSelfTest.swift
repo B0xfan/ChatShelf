@@ -127,7 +127,10 @@ enum PhoneSelfTest {
               el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [t], bubbles: true, cancelable: true })); })()
             """)
         check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.getElementById('pane-side').closest('[data-cs-leave=under]')"))
+        // WhatsApp puts the cursor in the message box while the chat is still off to the right; on John's phone that scrolled the chat 64 points left.
+        await js(model.pages[shop.id], "document.querySelector('#main footer [contenteditable]').focus()")
         check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
+        check("the open chat lines up with the screen after the slide", await pageBecomes("!document.querySelector('[data-cs-leave]') && document.querySelector('[data-cs-row]').scrollLeft === 0 && Math.abs(document.getElementById('main').getBoundingClientRect().left) < 1"))
         check("the open chat replaces the list once the slide ends",
               await pageBecomes("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
         // The test page redraws its messages 400 ms after a chat opens, which would wipe the row below.
