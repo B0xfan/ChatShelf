@@ -57,14 +57,20 @@ enum Bridge {
       // On iPhone, WhatsApp's notices (such as the one after deleting a message) opened half off the right edge (John): a notice
       // too wide for the screen is narrowed, and one that runs off a side is moved back on.
       function fitPopups() {
+        // Not while Chat Shelf's iPhone screens slide: everything on them is moving and partly off screen.
+        if (document.querySelector("[data-cs-leave]")) { return; }
         document.querySelectorAll("[role=application]:has(li):not(:has([role=row])), [role=menu], [role=dialog], [data-animate-modal-popup]").forEach(function (m) {
           m.style.translate = "";
+          if (m.dataset.csNarrowed) { m.style.maxWidth = m.style.minWidth = ""; delete m.dataset.csNarrowed; }
           var r = m.getBoundingClientRect();
-          if (!r.height) { return; }
+          // Nothing hidden, and nothing parked fully off screen (a closed drawer) is pulled into view.
+          if (!r.height || r.right <= 0 || r.left >= innerWidth) { return; }
           // Only what sticks out is touched, so a full-window screen (a photo viewer) stays as it is.
           var out = r.left < -1 || r.right > innerWidth + 1, left = 0;
-          if (out && r.width > innerWidth - 16) { m.style.maxWidth = innerWidth - 16 + "px"; m.style.minWidth = "0"; r = m.getBoundingClientRect(); }
-          if (out) { left = r.right > innerWidth - 8 ? Math.min(r.right - (innerWidth - 8), r.left - 8) : (r.left < 8 ? r.left - 8 : 0); }
+          if (out && r.width > innerWidth - 16) {
+            m.style.maxWidth = innerWidth - 16 + "px"; m.style.minWidth = "0"; m.dataset.csNarrowed = "1"; r = m.getBoundingClientRect();
+          }
+          if (out) { left = r.width >= innerWidth - 16 ? r.left - 8 : r.right > innerWidth - 8 ? r.right - (innerWidth - 8) : (r.left < 8 ? r.left - 8 : 0); }
           var up = Math.min(r.bottom - (innerHeight - 8), r.top - 8);
           if (up > 0 || left) { m.style.translate = -left + "px " + -Math.max(up, 0) + "px"; }
         });

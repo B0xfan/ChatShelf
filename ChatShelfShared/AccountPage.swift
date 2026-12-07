@@ -307,7 +307,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       let phone = window.csPhone || '\#(phoneViewport(1))', want = phone, on = false, onAt = 0, view = 'list', row = null, lastMain = null, lastKey = '', queued = false;
       const html = document.documentElement;
       // Computer width, shrunk to fit and kept there: tapping a box on the sign-in page zoomed it in, and it stayed zoomed (John).
-      const desk = 'width=1024, maximum-scale=' + Math.ceil(Math.min(screen.width, screen.height) / 1024 * 1000) / 1000;
+      // The screen's width as it is turned now (iPhone's screen.width is always the upright width).
+      const desk = () => 'width=1024, maximum-scale=' + Math.ceil((matchMedia('(orientation: landscape)').matches ? Math.max : Math.min)(screen.width, screen.height) / 1024 * 1000) / 1000;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
       const fit = () => {
         const tags = [...document.querySelectorAll('meta[name=viewport]')];
@@ -315,6 +316,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // WebKit follows the last tag, so set them all.
         tags.forEach(tag => { if (tag.content !== want) tag.content = want; });
       };
+      addEventListener('resize', () => { if (want.startsWith('width=1024') && want !== desk()) { want = desk(); fit(); } });
       const style = document.createElement('style');
       style.textContent = `
         html.cs-one, html.cs-one body, html.cs-one [data-cs-up] { min-width: 0 !important; }
@@ -420,7 +422,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // Phone width only once the columns are found; until then the page stays at computer width and is searched again.
         const found = find();
         if (found) onAt = 0;   // blank only for the first search after sign-in
-        const width = found ? phone : desk;
+        const width = found ? phone : desk();
         // Only briefly: if the search fails the page shows at computer width rather than staying blank.
         html.classList.toggle('cs-search', on && !found && Date.now() - onAt < 3000);
         if (want !== width) { want = width; fit(); }
@@ -574,7 +576,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           html.classList.remove('cs-one', 'cs-chat', 'cs-panel', 'cs-search');
           if (view !== 'list') { view = 'list'; send({ type: 'view', chat: false }); }
         }
-        want = signedIn && row ? phone : desk;
+        want = signedIn && row ? phone : desk();
         fit();
       };
       // Chat Shelf's New chat button: WhatsApp's own, which sits in the hidden top bar.
