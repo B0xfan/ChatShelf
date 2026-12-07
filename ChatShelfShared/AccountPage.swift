@@ -347,6 +347,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-pane][data-cs-leave] { position: absolute !important; inset: 0 !important; pointer-events: none !important; }
         html.cs-one [data-cs-pane][data-cs-leave=under] { z-index: 0 !important; }
         html.cs-one [data-cs-pane][data-cs-leave=over] { z-index: 2 !important; }
+        /* At computer width the drawer sits right of WhatsApp's icon strip (64 in) and at most 45% wide. */
+        html.cs-one [data-cs-drawer] > div { margin-left: 0 !important; width: 100% !important; max-width: none !important; flex: 1 1 auto !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
@@ -441,13 +443,17 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // A panel WhatsApp opens beside the chat (contact info, search, media) shows full screen; its own close button ends it.
         const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => c.childElementCount && c.textContent.trim());
         html.classList.toggle('cs-panel', !!panel);
-        const keep = panel || chat || list;
+        // Measured on John's phone: Archived (like Starred) opens in a box before the list's, which had stayed hidden.
+        // It shows full screen while it holds something; WhatsApp's own back arrow in it empties it again.
+        const kids = [...row.children], drawer = !chat && kids.slice(0, kids.indexOf(list)).find(c => c.tagName !== 'HEADER' && c.textContent.trim());
+        const keep = panel || chat || drawer || list;
         if (keep !== shown) slide(keep);
         // Marks are only written when missing: WhatsApp's page changes many times a second.
         for (const c of row.children) {
           const [add, drop] = c === keep || c === leaving ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
           if (!c.hasAttribute(add)) c.setAttribute(add, '');
           if (c.hasAttribute(drop)) c.removeAttribute(drop);
+          if ((c === drawer) !== c.hasAttribute('data-cs-drawer')) c.toggleAttribute('data-cs-drawer', c === drawer);
         }
         // WhatsApp's own top bar over the list; Chat Shelf's buttons take its place. Drawers keep theirs.
         for (let n = side; n && n !== list && n.parentElement; n = n.parentElement) {
@@ -504,7 +510,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         if (leaving) { leaving.removeAttribute('data-cs-leave'); leaving = null; }
         // A closed side panel WhatsApp has emptied has nothing to show sliding off.
         if (!from || from.parentElement !== row || !from.textContent.trim() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const kids = [...row.children], ahead = kids.indexOf(to) > kids.indexOf(from);
+        // The list counts as the first screen, so a drawer before it in the row still slides in like the next screen.
+        const kids = [...row.children], list = paneOf(document.getElementById('pane-side')), at = c => c === list ? -1 : kids.indexOf(c), ahead = at(to) > at(from);
         leaving = from;
         from.setAttribute('data-cs-leave', ahead ? 'under' : 'over');
         const timing = { duration: slideMs, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
