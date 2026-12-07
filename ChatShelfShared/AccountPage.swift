@@ -263,6 +263,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
                   e.isTrusted ? 'real' : 'script', document.getElementById('main') ? 'main' : '-', document.documentElement.className.includes('cs-chat') ? 'chat' : 'list',
                   e.defaultPrevented ? 'stopped' : ''].join(' '));
                 if (csTaps.length > 60) csTaps.shift();
+                // A second after each tap: the row's boxes with Chat Shelf's marks and how much they hold (no text), to see where WhatsApp opened something.
+                if (type === 'click') setTimeout(() => { const row = document.querySelector('[data-cs-row]');
+                  csTaps.push('after: ' + (row ? [...row.children].map(c => c.tagName.toLowerCase() + [...c.attributes].filter(a => a.name.startsWith('data-cs')).map(a => '{' + a.name.slice(8) + '}').join('')
+                    + ' kids:' + c.querySelectorAll('*').length + ' text:' + c.textContent.trim().length).join(' | ') : 'no row')); }, 1000);
               }, true);
           }
           const box = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
@@ -287,7 +291,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           const title = side && side.querySelector('span[title]');
           // John could not open Archived: where it sits, and the row's columns with Chat Shelf's marks.
           const arch = [...document.querySelectorAll('body *')].find(e => !e.children.length && /^(archived|archivados?)$/i.test(e.textContent.trim()));
-          const archChain = []; for (let n = arch; n && n !== html; n = n.parentElement) archChain.push(box(n));
+          const archChain = []; for (let n = arch; n && n !== document.documentElement; n = n.parentElement) archChain.push(box(n));
           const archAt = arch ? (() => { const r = arch.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t === arch || arch.contains(t) ? 'self' : t ? box(t) : 'none'; })() : null;
           const columns = document.querySelector('[data-cs-row]') ? [...document.querySelector('[data-cs-row]').children].map(c => box(c) + ' kids:' + c.childElementCount + ' text:' + c.textContent.trim().length) : [];
           return JSON.stringify({ innerWidth, screen: screen.width, scale: visualViewport ? visualViewport.scale : null,
