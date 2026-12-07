@@ -91,7 +91,8 @@ enum PhoneSelfTest {
         let posted = model.notifier.posted.count
         await js(model.pages[shop.id], "window.chatShelfTest.signOut()")
         check("sign-out shows the sign-in help", await eventually { model.signedOut.contains(shop.id) })
-        check("the sign-in page gets computer width", await viewport(model.pages[shop.id], becomes: "width=1024"))
+        let desk = (try? await model.pages[shop.id]?.webView.evaluateJavaScript("Math.ceil(Math.min(screen.width, screen.height) / 1024 * 1000) / 1000")) as? Double ?? 0
+        check("the sign-in page gets computer width, and tapping a box can't zoom it in", await viewport(model.pages[shop.id], becomes: "width=1024, maximum-scale=\(desk)"))
         // The QR code is taken away for this check and put back after (signOut), or signIn() would only rename the list, which the page doesn't notice.
         await js(model.pages[shop.id], "document.querySelectorAll('[data-ref]').forEach(e => e.remove()); document.body.insertAdjacentHTML('beforeend', '<a id=cs-skip onclick=\\'this.dataset.done=1\\'>Continue to WhatsApp Web</a>')")
         check("WhatsApp's Download WhatsApp page is skipped", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("const s = document.getElementById('cs-skip'); s.remove(); chatShelfTest.signOut(); s.dataset.done === '1'")) as? Bool == true)
@@ -118,6 +119,11 @@ enum PhoneSelfTest {
         let fits = await pageBecomes("innerWidth <= screen.width && document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('[data-cs-row]').getBoundingClientRect().width <= innerWidth + 1")
         check("signed in, the page fits the screen", fits)
         if !fits { print("SELFTEST sizes:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("JSON.stringify([innerWidth, screen.width, document.documentElement.scrollWidth, document.querySelector('[data-cs-row]') && document.querySelector('[data-cs-row]').getBoundingClientRect().width])")) ?? "none") }
+        // Measured from John's screenshot: the notice after deleting a message opened with its right half off the screen.
+        await js(model.pages[shop.id], "document.body.insertAdjacentHTML('beforeend', '<div id=cs-notice role=dialog style=\\'position:fixed;top:100px;height:150px;width:500px;left:' + (innerWidth - 150) + 'px\\'>Deleted</div>'); document.body.click()")
+        check("a notice running off the side of the screen is narrowed and moved onto it",
+              await pageBecomes("(() => { const r = document.getElementById('cs-notice').getBoundingClientRect(); return r.left >= 7 && r.right <= innerWidth - 7 })()"))
+        await js(model.pages[shop.id], "document.getElementById('cs-notice').remove()")
         check("signed in, the text is drawn bigger", await pageBecomes("Math.abs(visualViewport.scale - \(AccountPage.phoneTextScale)) < 0.01"))
         check("signed in, iPhone's own font", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontFamily.includes('system')"))
         check("chat names are bold", await pageBecomes("getComputedStyle(document.querySelector('#pane-side [role=listitem] span[title]')).fontWeight === '600'"))

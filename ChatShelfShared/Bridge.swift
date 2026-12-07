@@ -54,15 +54,24 @@ enum Bridge {
       }).observe(document, { childList: true, subtree: true });
       // WhatsApp's message menu could open past the bottom of the window, so Delete couldn't be reached (John, Mac):
       // a menu that runs off the bottom is moved up into the window. Menus hold li items; the message list (also role=application) holds rows.
-      function fitMenus() {
-        document.querySelectorAll("[role=application]:has(li):not(:has([role=row])), [role=menu]").forEach(function (m) {
+      // On iPhone, WhatsApp's notices (such as the one after deleting a message) opened half off the right edge (John): a notice
+      // too wide for the screen is narrowed, and one that runs off a side is moved back on.
+      function fitPopups() {
+        document.querySelectorAll("[role=application]:has(li):not(:has([role=row])), [role=menu], [role=dialog], [data-animate-modal-popup]").forEach(function (m) {
           m.style.translate = "";
-          var r = m.getBoundingClientRect(), up = Math.min(r.bottom - (innerHeight - 8), r.top - 8);
-          if (r.height && up > 0) { m.style.translate = "0 " + -up + "px"; }
+          var r = m.getBoundingClientRect();
+          if (!r.height) { return; }
+          // Only what sticks out is touched, so a full-window screen (a photo viewer) stays as it is.
+          var out = r.left < -1 || r.right > innerWidth + 1, left = 0;
+          if (out && r.width > innerWidth - 16) { m.style.maxWidth = innerWidth - 16 + "px"; m.style.minWidth = "0"; r = m.getBoundingClientRect(); }
+          if (out) { left = r.right > innerWidth - 8 ? Math.min(r.right - (innerWidth - 8), r.left - 8) : (r.left < 8 ? r.left - 8 : 0); }
+          var up = Math.min(r.bottom - (innerHeight - 8), r.top - 8);
+          if (up > 0 || left) { m.style.translate = -left + "px " + -Math.max(up, 0) + "px"; }
         });
       }
       ["click", "contextmenu"].forEach(function (type) {
-        document.addEventListener(type, function () { setTimeout(fitMenus, 80); setTimeout(fitMenus, 300); }, true);
+        // 800: the notice after a delete comes once WhatsApp has done the delete, after its menu closes.
+        document.addEventListener(type, function () { [80, 300, 800].forEach(function (ms) { setTimeout(fitPopups, ms); }); }, true);
       });
       try {
         Object.defineProperty(window, "Notification", { value: ShelfNotification, writable: true, configurable: true });
