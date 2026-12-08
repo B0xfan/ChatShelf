@@ -263,13 +263,13 @@ final class ShelfModel: ObservableObject {
 
     /// Reply typed in a notification: into that chat's box, then the window comes forward there so one Return sends it.
     @discardableResult
-    func replyFromNotification(_ text: String, chat: String, in id: UUID) async -> Bool {
+    func replyFromNotification(_ text: String, chat: String, in id: UUID, waiting seconds: Int = 20) async -> Bool {
         guard let account = state.book.account(id) else { return false }
         select(id)
         var failure: Error?
         // In line with agents, so two can't click different chats in one page at once. A page still loading
         // (after launch or wake) gets about 20 seconds before the reply goes to the clipboard instead.
-        for attempt in 0..<20 {
+        for attempt in 0..<seconds {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             failure = await AgentRouter.oneAtATime { () async -> Error? in
                 do { _ = try await self.typeReply(text, chat: chat, in: account) } catch { return error }
@@ -297,6 +297,21 @@ final class ShelfModel: ObservableObject {
         }
         NotificationCenter.default.post(name: .chatShelfShowWindow, object: pages[id]?.webView)
         return failure == nil
+    }
+
+    /// A chatshelf://chat link (Playa Pages' admin page on the Mac): shows the account and types the text into the chat
+    /// with that number, like a reply from a notification, with the same guards. Never sends.
+    /// Throws, with nothing opened or typed, for a link it can't read or an account it doesn't have.
+    @discardableResult
+    func openChatLink(_ url: URL) async throws -> Bool {
+        guard let link = WebAddress.chatLink(url) else {
+            throw AgentError.usage("This Chat Shelf link is not complete: it needs an account, a phone number in digits and a message.")
+        }
+        guard let account = accounts.first(where: { $0.name.caseInsensitiveCompare(link.account) == .orderedSame }) else {
+            throw AgentError.notFound("Chat Shelf has no account named \"\(link.account)\".")
+        }
+        // A link that opens Chat Shelf gives WhatsApp up to a minute to load.
+        return await replyFromNotification(link.text, chat: "+" + link.phone, in: account.id, waiting: 60)
     }
 
     // MARK: Agents waiting for a message

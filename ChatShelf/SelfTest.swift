@@ -709,6 +709,24 @@ enum SelfTest {
         let lateTyped = await late
         let lateBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a reply from a notification waits for a page that is still loading", lateTyped && lateBox == "Later", "\(lateTyped) \(lateBox ?? "nil")")
+
+        // A chatshelf:// link from Playa Pages' admin page: shows the named account, starts the chat by number, types, never sends.
+        _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
+        model.select(model.accounts[0].id)
+        let name = model.accounts[1].name.uppercased().addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let linked = try? await model.openChatLink(URL(string: "chatshelf://chat?account=\(name)&phone=50687349268&text=Hola%0AHi%20%2B%20bye")!)
+        let linkBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
+        let sentAfter = (try? await webView?.evaluateJavaScript("chatShelfTest.sent.length")) as? Int
+        report.check("a chatshelf:// link shows its account, opens the chat by number and types the text, nothing sent",
+                     linked == true && linkBox == "Hola\nHi + bye" && model.state.book.selectedID == id && sentAfter == 0,
+                     "\(String(describing: linked)) \(linkBox ?? "nil") sent \(String(describing: sentAfter))")
+        var unknown = "", partial = ""
+        do { try await model.openChatLink(URL(string: "chatshelf://chat?account=Nobody&phone=50687349268&text=Hi")!) } catch { unknown = (error as? AgentError)?.message ?? "" }
+        do { try await model.openChatLink(URL(string: "chatshelf://chat?account=\(name)&phone=%2B50687349268&text=Hi")!) } catch { partial = (error as? AgentError)?.message ?? "" }
+        let untouched = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
+        report.check("a chatshelf:// link with an unknown account or a number that is not just digits is refused, nothing typed",
+                     unknown.contains("no account named") && partial.contains("not complete") && untouched == "Hola\nHi + bye", "\(unknown) \(partial)")
+        _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
     }
 
     /// Agent Activity keeps 7 days, newest first, in the test run's own folder.

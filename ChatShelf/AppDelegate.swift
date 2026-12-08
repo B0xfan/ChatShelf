@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
     private var menuBarIcon: MenuBarIcon?
     private let globalShortcut = GlobalShortcut()
     private var shortcutWatch: AnyCancellable?
+    /// chatshelf:// links that arrived before the window was ready.
+    private var waitingLinks: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let arguments = ProcessInfo.processInfo.arguments
@@ -95,6 +97,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
                 // After a reply from a notification, typing goes to the page, so one Return sends it.
                 // Not while chats are hidden: a stray Return mustn't send into a chat nobody can see.
                 if let page { self?.window.makeFirstResponder(self?.model.chatsHidden == true ? nil : page) }
+            }
+        }
+        application(NSApp, open: waitingLinks)
+        waitingLinks = []
+    }
+
+    /// chatshelf://chat?account=…&phone=…&text=… from Playa Pages' admin page: the text goes into that chat's box, never sent.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let model else {
+            if !RunMode.isUnitTestHost { waitingLinks += urls }
+            return
+        }
+        for url in urls {
+            Task { @MainActor in
+                do { try await model.openChatLink(url) } catch {
+                    showWindow()
+                    let alert = NSAlert()
+                    alert.messageText = "Chat Shelf didn't open that chat"
+                    alert.informativeText = (error as? AgentError)?.message ?? error.localizedDescription
+                    alert.runModal()
+                }
             }
         }
     }

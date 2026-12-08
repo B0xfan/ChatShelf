@@ -35,4 +35,20 @@ final class AccountLookTests: XCTestCase {
         XCTAssertFalse(WebAddress.staysInApp(URL(string: "http://web.whatsapp.com/")!))
         XCTAssertFalse(WebAddress.staysInApp(URL(string: "https://faq.whatsapp.com/")!))
     }
+
+    func testChatLink() {
+        let link = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hola%0AHi%20%26%20bye")!)
+        XCTAssertEqual(link?.account, "Playa Pages")
+        XCTAssertEqual(link?.phone, "50687349268")
+        XCTAssertEqual(link?.text, "Hola\nHi & bye")
+        for bad in ["chatshelf://chat?account=Playa%20Pages&phone=%2B50687349268&text=Hi",   // + is not a digit
+                    "chatshelf://chat?account=Playa%20Pages&phone=506%208734%209268&text=Hi", // nor a space
+                    "chatshelf://chat?account=Playa%20Pages&phone=123&text=Hi",               // too short
+                    "chatshelf://chat?phone=50687349268&text=Hi",                             // no account
+                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20",      // no text
+                    "chatshelf://send?account=Playa%20Pages&phone=50687349268&text=Hi",
+                    "https://chat?account=Playa%20Pages&phone=50687349268&text=Hi"] {
+            XCTAssertNil(WebAddress.chatLink(URL(string: bad)!), bad)
+        }
+    }
 }

@@ -355,6 +355,7 @@
 				DEVELOPMENT_TEAM = LJZ32VB25F;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/ChatShelf-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Chat Shelf";
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
@@ -387,6 +388,7 @@
 				DEVELOPMENT_TEAM = LJZ32VB25F;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/ChatShelf-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Chat Shelf";
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
