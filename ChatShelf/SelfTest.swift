@@ -416,6 +416,10 @@ enum SelfTest {
         report.check("agents never get a Playa Pages sign-in link", messages.count == 5
                      && messages[1]["text"] as? String == "Almost. Sign in here: [sign-in link hidden]" && !JSON.string(read).contains("0123456789abcdef"),
                      "\(messages)")
+        let inspected = (await ask("chats inspect", ["account": account])["result"] as? JSONObject) ?? [:]
+        report.check("chats inspect shows the page's structure with digits masked and no message text",
+                     (inspected["messageRows"] as? [JSONObject])?.count == 4 && (inspected["listRows"] as? [JSONObject])?.count == 2
+                     && JSON.string(inspected).contains("false_99999999999@c.us") && !JSON.string(inspected).contains("pick it up"), "\(inspected)")
         _ = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.mislabel()")
         let mislabelled = await ask("chats read", ["account": account, "chat": "Ana"])
         report.check("when a sent tick and WhatsApp's id disagree, reading fails loudly instead of passing John's messages off as theirs",

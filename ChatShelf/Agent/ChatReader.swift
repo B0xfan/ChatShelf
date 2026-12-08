@@ -342,6 +342,23 @@ enum ChatReader {
       return { jid: null, number: null, isGroup: null };
     }
 
+    // The page's structure around the last chat-list rows and the open chat's last messages: attribute names, WhatsApp's ids
+    // and short labels, digits as 9, no message text. For fixing Chat Shelf when WhatsApp changes its page.
+    if (op === "inspect") {
+      const mask = (v) => (v || "").replace(/\\d/g, "9").slice(0, 40);
+      const attrs = (el) => Array.from(el.attributes).filter((a) => a.name.startsWith("data-") || a.name === "role"
+        || (a.name === "aria-label" && a.value.length <= 15)).map((a) => a.name + "=" + mask(a.value));
+      const inside = (el) => ({
+        attrs: Array.from(new Set(Array.from(el.querySelectorAll("*")).flatMap(attrs))).slice(0, 40),
+        svgTitles: Array.from(el.querySelectorAll("svg title")).map((t) => (t.textContent || "").slice(0, 20)),
+        classes: Array.from(new Set(Array.from(el.querySelectorAll("[class]")).flatMap((x) => String(x.className.baseVal ?? x.className).split(/\\s+/))
+          .filter((c) => /^[a-z]+(-[a-z]+)+$/.test(c)))).slice(0, 20) });
+      const up = (el) => { const out = []; for (let n = el.parentElement, i = 0; n && i < 4; n = n.parentElement, i++) { out.push(attrs(n)); } return out; };
+      const list = rows() || [];
+      return { listRows: list.slice(0, 3).map((row) => Object.assign({ self: attrs(row), up: up(row) }, inside(row))),
+        messageRows: messageRows().slice(-4).map((row) => Object.assign({ self: attrs(row), up: up(row), side: side(row) }, inside(row))) };
+    }
+
     if (op === "list") {
       const list = rows();
       if (!list) { return notReady; }

@@ -48,6 +48,12 @@ enum AgentCommands {
                      log: { _, result in "Drafted a reply to \(result["chat"] ?? "") · waiting in Drafts" }) { args, model in
             try await model.draftReply(args, in: account(args, model))
         },
+        AgentCommand(name: "chats inspect", summary: "For fixing Chat Shelf when WhatsApp changes its page: the structure of the top chat-list rows and the open chat's last messages (attribute names, WhatsApp's ids and icons, digits shown as 9). No message text. Opens nothing.",
+                     params: [accountParam], example: "chatshelf chats inspect --account \"Surf Shop\" --json", readOnly: true) { args, model in
+            var result = try await ChatReader.run("inspect", on: page(args, model).webView)
+            result["ok"] = nil
+            return result
+        },
         AgentCommand(name: "drafts discard", summary: "Take a draft off the Drafts page, such as one of yours that no longer fits. It sends nothing. A draft John changed or is editing stays.",
                      params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `reply draft` answered it")],
                      example: "chatshelf drafts discard --account \"Surf Shop\" --chat \"Ana\" --json",
