@@ -742,9 +742,9 @@ enum SelfTest {
                      other.contains("only open the Playa Pages account") && partial.contains("not complete") && !askedAgain
                      && untouched == "Hola\nHi + bye" && model.activity.first?.what == "Refused a link it couldn't read", "\(other) \(partial)")
         // A link whose text can't be typed (the box has text) never goes on the clipboard.
-        let postedBefore = model.notifier.posted.count
+        let linkPostedBefore = model.notifier.posted.count
         _ = try? await model.openChatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Other")!) { _, _, _ in true }
-        report.check("a chatshelf:// link that can't type says so without the clipboard", model.notifier.posted.count == postedBefore + 1
+        report.check("a chatshelf:// link that can't type says so without the clipboard", model.notifier.posted.count == linkPostedBefore + 1
                      && model.notifier.posted.last?.notice.body == "The message box already has text."
                      && model.activity.first?.what == "Couldn't type a link's message into +506 8734 9268", "\(model.notifier.posted.last?.notice.body ?? "")")
         _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
