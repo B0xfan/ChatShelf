@@ -275,10 +275,11 @@ extension PhoneSelfTest {
     /// slide drew, and quits.
     static func realShot(_ screen: String, _ model: PhoneModel) async {
         let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("whatsapp-page.html")
-        guard let html = try? String(contentsOf: file, encoding: .utf8) else { print("REALPAGE missing \(file.path)"); return }
-        AccountPage.testHTML = html
         setvbuf(stdout, nil, _IOLBF, 0)
-        let account = try! model.addAccount(name: "Personal", kind: .personal, color: .green)
+        guard let html = try? String(contentsOf: file, encoding: .utf8) else { print("REALPAGE missing \(file.path)"); exit(1) }
+        AccountPage.testHTML = html
+        let account: Account
+        do { account = try model.addAccount(name: "Personal", kind: .personal, color: .green) } catch { print("REALPAGE no account: \(error)"); exit(1) }
         model.select(account.id)
         func page(_ script: String) async -> Any? { try? await model.pages[account.id]?.webView.evaluateJavaScript(script) }
         // The big copy takes a while to draw; the layout is ready once the two columns are found.
@@ -313,7 +314,11 @@ extension PhoneSelfTest {
         let ready = await page("JSON.stringify({ row: !!document.querySelector('[data-cs-row]'), drawer: !!document.querySelector('[data-cs-snap-drawer]'), body: document.body.className })")
         print("REALPAGE ready: \(ready ?? "no answer")")
         guard screen == "slides" else {
+            // After Chat Shelf's next look at the page (every 60 ms), so it sees the chat come back as a chat being opened.
+            try? await Task.sleep(nanoseconds: 500_000_000)
             if screen != "list" { _ = await page("csSnap('\(screen)')") }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            print("REALPAGE shown: \(screen)")
             return
         }
         try? await Task.sleep(nanoseconds: 2_000_000_000)

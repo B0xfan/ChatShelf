@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Runs on GitHub, never on John's Mac: the iPhone app's self-test in the simulator (pretend WhatsApp page only),
-# then a light and dark picture of each screen. Usage: ios-check.sh <built .app> <picture folder>
+# then a light and dark picture of each screen, then the same on the made-up copy of WhatsApp's real page. Usage: ios-check.sh <built .app> <picture folder>
 set -u
 APP="$1"; OUT="$2"; mkdir -p "$OUT"
 [ -d "$APP" ] || { echo "no .app found"; exit 1; }
@@ -40,9 +40,17 @@ if [ -f "$PAGE" ]; then
     xcrun simctl ui "$UDID" appearance $mode
     for s in list chat archived; do
       xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
-      xcrun simctl launch "$UDID" $BID --shots real-$s >/dev/null || rc=1
-      sleep 12
-      xcrun simctl io "$UDID" screenshot "$OUT/real-$s-$mode.png" >/dev/null 2>&1 || rc=1
+      LOG="$OUT/real-$s-$mode.txt"
+      xcrun simctl launch --console --terminate-running-process "$UDID" $BID --shots real-$s > "$LOG" 2>&1 &
+      LP=$!
+      for i in {1..40}; do grep -q "REALPAGE shown" "$LOG" && break; sleep 1; done
+      grep REALPAGE "$LOG" || tail -20 "$LOG"
+      if grep -q "REALPAGE shown" "$LOG"; then
+        xcrun simctl io "$UDID" screenshot "$OUT/real-$s-$mode.png" >/dev/null 2>&1 || rc=1
+      else
+        echo "real-$s $mode: the screen never came up"; rc=1
+      fi
+      kill $LP 2>/dev/null; wait $LP 2>/dev/null
     done
     xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
     xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/slides-$mode.mp4" > /dev/null 2>&1 &
@@ -53,6 +61,8 @@ if [ -f "$PAGE" ]; then
     grep REALPAGE "$OUT/slides-$mode.txt" || tail -20 "$OUT/slides-$mode.txt"
     grep -q "REALPAGE slide to list" "$OUT/slides-$mode.txt" || rc=1
   done
+else
+  echo "real-page check: TestPages/whatsapp-page.html is missing"; rc=1
 fi
 xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
 xcrun simctl shutdown "$UDID" || true
