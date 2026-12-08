@@ -179,7 +179,7 @@ enum PageSnapshot {
     const where = [...new Set(found.map((s) => [s, esc(s), escAttr(s)].some((v) => styles.includes(v)) ? "WhatsApp's styles"
       : ((html.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
     // Its shape only, never its words: read from where, how long, how many words, and whether it looks like a code name.
-    const blank = (t) => found.flatMap((f) => [escAttr(f), esc(f), f]).reduce((t, f) => t.split(f).join("\u25AE"), t);
+    const blank = (t) => found.flatMap((f) => [escAttr(f), esc(f), f]).sort((x, y) => y.length - x.length).reduce((t, f) => t.split(f).join("\u25AE"), t);
     const blanked = blank(html);
     const context = (s) => {
       const i = [escAttr(s), esc(s), s].map((v) => html.indexOf(v)).filter((n) => n >= 0)[0];
