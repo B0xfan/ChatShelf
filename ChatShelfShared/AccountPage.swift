@@ -586,10 +586,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // After the slide, so the chat leaving the screen still shows its messages, not WhatsApp's empty panel.
         // Not if another chat was opened in the meantime.
         clearTimeout(closing);
+        const asked = Date.now();
         const shut = () => {
           if (view !== 'list') return;
           // Still sliding (its start waits for the next screen to be drawn): not until the chat is off the screen.
-          if (moves.length) { closing = setTimeout(shut, 50); return; }
+          // Not forever: a page off screen may never finish its slide, and the chat must still be closed.
+          if (moves.length && Date.now() - asked < 750) { closing = setTimeout(shut, 50); return; }
           // Escape would also shut an open drawer (a chat opened from Archived goes back to Archived), so then only the menu below.
           if (!drawerOf()) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
           // If WhatsApp ignored Escape, its chat menu has Close chat.
