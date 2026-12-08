@@ -133,8 +133,8 @@ enum PageSnapshot {
       if (name === "src") { return el.localName === "img" ? (v.startsWith("data:image/svg") ? v : GREY) : null; }
       if (name === "href" || name === "xlink:href") { return v.startsWith("#") ? long(v) : null; }
       if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none"), true); }
-      // WhatsApp's own test names are lower-case words joined by - or _ ("last-msg-status"); one that carries a chat's name is written over.
-      if (name === "data-testid" && !/^[a-z0-9_-]*$/.test(v)) { add(v, name); return fakeWords(v); }
+      // WhatsApp's own icon and test names are lower-case words joined by - or _ ("last-msg-status"); any other is written over.
+      if ((name === "data-testid" || name === "data-icon") && !/^[a-z0-9_-]*$/.test(v)) { add(v, name); return fakeWords(v); }
       if (layout(el, name) || NAMES.has(name)) { return long(v, COLOURS.has(name)); }
       // Anything else may hold a name, a number or a message, so it is written over, WhatsApp's own words kept.
       add(v, name);
@@ -175,7 +175,7 @@ enum PageSnapshot {
     // Looked for outside WhatsApp's styles, which come from WhatsApp, not from chats (font names such as "Helvetica" are in them),
     // and outside WhatsApp's icon and part names (data-icon, data-testid), which the copy keeps on purpose: a hidden text that
     // repeats one is still looked for everywhere else.
-    const markup = html.replace(/<style>[\s\S]*?<\/style>/g, "<style></style>").replace(/ (data-icon|data-testid)="[^"]*"/g, ' $1=""');
+    const markup = html.replace(/<style>[\s\S]*?<\/style>/g, "<style></style>").replace(/ (data-icon|data-testid)="[a-z0-9_-]*"/g, ' $1=""');
     const found = [...secrets.keys()].filter((s) => (markup.includes(s) || markup.includes(esc(s)) || markup.includes(escAttr(s))));
     const left = found.length;
     // Where a leftover sits (never what it says), so a miss can be fixed without the copy leaving the Mac.
