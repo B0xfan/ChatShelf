@@ -539,16 +539,21 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
                  low.animate({ translate: ahead ? ['0 0', '-30% 0'] : ['-30% 0', '0 0'] }, timing)];
         if (ahead && to === paneOf(document.getElementById('main'))) moves.push(back.animate({ opacity: [0, 1] }, timing));
         // John: still choppy, then "loading messages is still choppy". Held at its first frame (the chat still off the screen)
-        // until the next screen stops changing for 3 frames, so WhatsApp draws a chat's messages before it slides in, at most 400 ms.
-        const these = moves, nodes = to.getElementsByTagName('*'), t0 = performance.now();
+        // until it has been drawn: two frames, and for a chat being opened until its message rows are in and unchanged for 3 frames,
+        // so WhatsApp draws the messages before the chat slides in. At most 400 ms, on a timer too (a page off screen gets no frames).
+        const these = moves, opening = ahead && to === paneOf(document.getElementById('main')), rows = to.querySelectorAll.bind(to, '[role=row]');
         these.forEach(a => a.pause());
-        let count = -1, still = 0;
-        const go = (now) => {
-          if (moves !== these) return;
-          still = nodes.length === count ? still + 1 : 0;
-          count = nodes.length;
-          if (still < 3 && now - t0 < 400) { requestAnimationFrame(go); return; }
-          these.forEach(a => a.playState === 'paused' && a.play());
+        const start = () => { if (moves === these) these.forEach(a => a.playState === 'paused' && a.play()); };
+        const limit = setTimeout(start, 400);
+        let count = -1, still = 0, frames = 0;
+        const go = () => {
+          if (moves !== these || these[0].playState !== 'paused') return clearTimeout(limit);   // replaced, turned around or timed out
+          const n = opening ? rows().length : 0;
+          still = n === count ? still + 1 : 0;
+          count = n;
+          if (++frames < 2 || (opening && (!n || still < 3))) { requestAnimationFrame(go); return; }
+          clearTimeout(limit);
+          start();
         };
         requestAnimationFrame(go);
         moves[0].onfinish = () => {
