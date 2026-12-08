@@ -42,9 +42,12 @@ presses Send, Edit or Discard. Only his Send click sends; no agent command can s
   (or the sender name of a ticked message). A sent tick on a message read as theirs, or messages on John's side with none
   read as his, makes `chats read` fail ("invalid", with the page's shape, no text) instead of guessing.
   The test page builds rows the same way (no message-out class).
-- `chats list` gives `lastFromMe` per chat (sent tick on the chat's last line).
-- `chats read` gives `number` (from the chat's name when it is a number, else from a message id with a phone address;
-  WhatsApp's hidden "@lid" ids give none) and placeholders: [photo], [voice note 0:19], [sticker], [video],
+- `chats list` gives `lastFromMe` per chat (sent tick on the chat's last line), `lastTime` (the row's time), `number`
+  (only from the chat's name, so not proof of identity) and `isGroup` (WhatsApp's default group picture, best effort).
+- A draft's number (card, Send button, wrong-chat guard) is `chats read`'s number, else the chat's name when WhatsApp
+  shows the chat as a bare number. Send fails closed: a draft with a number sends only to a chat reading as that number.
+- `chats read` gives `jid` (WhatsApp's own chat address from its message ids), `number` (only from an @c.us address,
+  never from the chat's name; none for groups or hidden "@lid" ids) and `isGroup` (from the address), and placeholders: [photo], [voice note 0:19], [sticker], [video],
   [document: name.pdf], with `media` set.
 - Every answer to an agent hides https://playapages.com/me/in?t=<token> as [sign-in link hidden]; the app's screens and
   John's sending keep the links.
@@ -54,7 +57,9 @@ presses Send, Edit or Discard. Only his Send click sends; no agent command can s
 - New optional flags: --business, --listing, --did, --unsure. The draft keeps every message of theirs since John's last
   reply, the time of that reply, the links John already sent in the chat, and the chat's number.
 - Wrong-chat guards: every chat switch (agent reads and drafts, and Send) refuses while any WhatsApp box has text, and
-  waits up to 10 s while John typed in the last 3 s. Send refuses when the chat that opens has another number.
+  waits up to 10 s while John typed in the last 3 s.
+- Helper text (--business, --listing, --did, --unsure, --note) is one line, control characters removed, clipped. The card
+  always shows Chat Shelf's own number (or "number unknown") and the WhatsApp chat name beside a different business name.
 
 ## Card (approved redesign)
 Header: account, business (else chat name), the number, drafted time, Open chat. Listing line. Amber "Helper not sure"

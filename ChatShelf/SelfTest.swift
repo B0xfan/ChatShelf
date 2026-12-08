@@ -406,7 +406,8 @@ enum SelfTest {
         let read = (await ask("chats read", ["account": account, "chat": "ana"])["result"] as? JSONObject) ?? [:]
         let messages = read["messages"] as? [JSONObject] ?? []
         report.check("agent reads a chat's messages: John's own by WhatsApp's message id, its number, dates skipped",
-                     read["chat"] as? String == "Ana" && read["number"] as? String == "+50688881111" && messages.count == 5
+                     read["chat"] as? String == "Ana" && read["number"] as? String == "+50688881111" && read["jid"] as? String == "50688881111@c.us"
+                     && read["isGroup"] as? Bool == false && messages.count == 5
                      && messages.first?["sender"] as? String == "Ana" && messages.map { $0["fromMe"] as? Bool } == [false, true, false, false, false]
                      && messages.last?["text"] as? String == "Great, I can pick it up at 4", "\(read)")
         report.check("a photo and a voice note show as placeholders with their time",
@@ -625,6 +626,11 @@ enum SelfTest {
         let notSent: [String] = await js("chatShelfTest.sent") ?? []
         report.check("Send refuses a chat whose number changed since the draft", notSent.count == anyway.count && model.drafts.count == 1
                      && (model.draftProblems[numbered?.id ?? UUID()] ?? "").contains("has +506 9999 0000, not +506 8888 2222"), "\(model.draftProblems)")
+        let _: Bool? = await js("chatShelfTest.renumber('Leo Surf', '')")
+        await model.sendDraft(numbered?.id ?? UUID())
+        let unreadable: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send refuses when the chat's number can't be read any more (fails closed)", unreadable.count == anyway.count
+                     && (model.draftProblems[numbered?.id ?? UUID()] ?? "").contains("couldn't confirm this chat is +506 8888 2222"), "\(model.draftProblems)")
         let _: Bool? = await js("chatShelfTest.renumber('Leo Surf', '50688882222')")
         model.discardDraft(numbered?.id ?? UUID())
 

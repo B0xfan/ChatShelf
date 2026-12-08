@@ -139,8 +139,10 @@ enum ChatReader {
       const said = /^(true|false)_/.exec(keyOf(row));
       return said ? said[1] === "true" : ticked(row) || !!(row.closest(".message-out") || row.querySelector(".message-out"));
     }
-    // The account's own messages showing (WhatsApp's ids, else their place), to spot one just sent.
-    function sentMark() { return messageRows().filter(isMine).map((row, i) => keyOf(row) || "#" + i); }
+    // The account's own messages showing (WhatsApp's ids, else their time and start of text), to spot one just sent.
+    function sentMark() {
+      return messageRows().filter(isMine).map((row) => keyOf(row) || flat(row.textContent).slice(0, 80));
+    }
     // Sent only when the newest own message is one that wasn't there before: older ones loading or unloading don't count.
     function sentSince(before) {
       const now = sentMark();
@@ -271,7 +273,8 @@ enum ChatReader {
       if ((!captioned && row.querySelector("video")) || /video|media-play|gif/.test(icons)) { return "video"; }
       const big = Array.from(row.querySelectorAll("img")).map((img) => {
         const box = img.getBoundingClientRect();
-        return { w: box.width || img.width || 0, h: box.height || img.height || 0 };
+        // Laid out size, else the picture's own (a page not on screen may not be laid out).
+        return { w: box.width || img.width || img.naturalWidth || 0, h: box.height || img.height || img.naturalHeight || 0 };
       }).find((b) => b.w >= 100);
       if (big) { return Math.abs(big.w - big.h) < 4 && big.w <= 200 ? "sticker" : "photo"; }
       if (/location/.test(icons)) { return "location"; }
@@ -326,15 +329,17 @@ enum ChatReader {
       }
       return list;
     }
-    // The chat's WhatsApp number: its name when that is a number, else from a message id with a phone address.
-    function chatNumber(name, list) {
-      const plain = (name || "").replace(MARKS, "").trim();
-      if (/^\\+[\\d\\s().-]+$/.test(plain)) { return "+" + plain.replace(/\\D/g, ""); }
+    // The chat's WhatsApp address from WhatsApp's own message ids ("50687349268@c.us", "...@g.us" for a group, "...@lid" for
+    // a hidden id), and its number only from an @c.us address: never from the chat's name, which a contact name can fake.
+    function chatId(list) {
       for (const m of list) {
-        const jid = /^(?:true|false)_(\\d{6,15})@c\\.us_/.exec(m.key);
-        if (jid) { return "+" + jid[1]; }
+        const jid = /^(?:true|false)_([^_@]+@[a-z.]+)_/.exec(m.key);
+        if (jid) {
+          const phone = /^(\d{6,15})@c\.us$/.exec(jid[1]);
+          return { jid: jid[1], number: phone ? "+" + phone[1] : null, isGroup: /@g\.us$/.test(jid[1]) };
+        }
       }
-      return null;
+      return { jid: null, number: null, isGroup: null };
     }
 
     if (op === "list") {
@@ -355,7 +360,8 @@ enum ChatReader {
         : (box.innerText || "").replace(/\\n+$/, "");
       const list = messages();
       if (list.ok === false) { return list; }
-      return { chat: opened.name, number: chatNumber(opened.name, list), draft: draft,
+      const id = chatId(list);
+      return { chat: opened.name, number: id.number, jid: id.jid, isGroup: id.isGroup, draft: draft,
         messages: list.slice(-limit).map((m) => Object.assign({ fromMe: m.fromMe, sender: m.sender, time: m.time, text: m.text },
           m.media ? { media: m.media } : {})) };
     }

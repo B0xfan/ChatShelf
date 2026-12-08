@@ -127,8 +127,10 @@ enum DraftQueue {
         while let last = messages[..<end].lastIndex(where: { $0["fromMe"] as? Bool == true }) {
             var start = last
             while start > 0, messages[start - 1]["fromMe"] as? Bool == true { start -= 1 }
-            guard start > 0, let mine = minute(messages[start]["time"]), let theirs = minute(messages[start - 1]["time"]),
-                  (0...1).contains(mine - theirs) else { return last }
+            // Automatic only when the whole run came within a minute of theirs, on the same day.
+            guard start > 0, let theirs = minute(messages[start - 1]["time"]), let first = minute(messages[start]["time"]),
+                  let latest = minute(messages[last]["time"]), (0...1).contains(first - theirs), (0...1).contains(latest - theirs),
+                  sameDay(messages[start - 1]["time"], messages[last]["time"]) else { return last }
             end = start - 1
         }
         return nil
@@ -138,8 +140,16 @@ enum DraftQueue {
     static func minute(_ time: Any?) -> Int? {
         guard let text = time as? String, let match = text.range(of: #"^\d{1,2}:\d{2}"#, options: .regularExpression) else { return nil }
         let parts = text[match].split(separator: ":").compactMap { Int($0) }
-        let pm = text.range(of: #"^\d{1,2}:\d{2}\s?p\.?\s?m"#, options: [.regularExpression, .caseInsensitive]) != nil
-        return (parts[0] % 12 + (pm || (parts[0] >= 12) ? 12 : 0)) * 60 + parts[1]
+        let half = text.range(of: #"^\d{1,2}:\d{2}\s?[ap]\.?\s?m"#, options: [.regularExpression, .caseInsensitive]).map { text[$0].lowercased() }
+        let hour = half.map { parts[0] % 12 + ($0.contains("p") ? 12 : 0) } ?? parts[0]
+        return hour * 60 + parts[1]
+    }
+
+    /// Same date, as far as the times say: a photo's or voice note's time has no date, which can't tell otherwise.
+    static func sameDay(_ a: Any?, _ b: Any?) -> Bool {
+        let day = { (time: Any?) in (time as? String)?.split(separator: ",", maxSplits: 1).dropFirst().first.map { $0.trimmingCharacters(in: .whitespaces) } }
+        guard let first = day(a), let second = day(b) else { return true }
+        return first == second
     }
 
     /// What they wrote since John last replied, as `chats read` gives it (his own messages after that left out).

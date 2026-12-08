@@ -124,6 +124,14 @@ final class DraftsTests: XCTestCase {
         XCTAssertEqual(DraftQueue.sinceMyLast(replied).count, 0)
         XCTAssertEqual(DraftQueue.minute("3:05 p.m."), 15 * 60 + 5)
         XCTAssertEqual(DraftQueue.minute("12:30 am"), 30)
+        XCTAssertEqual(DraftQueue.minute("12:30"), 750)
+        let later: [[String: Any]] = [["fromMe": false, "text": "Hi?", "time": "14:36, 12/7/2026"],
+                                      ["fromMe": true, "text": "Away", "time": "14:36, 12/7/2026"],
+                                      ["fromMe": true, "text": "John's own answer", "time": "15:10, 12/7/2026"]]
+        XCTAssertEqual(DraftQueue.sinceMyLast(later).count, 0, "John replied himself after the away message")
+        let nextDay: [[String: Any]] = [["fromMe": false, "text": "Hi?", "time": "14:36, 12/6/2026"],
+                                        ["fromMe": true, "text": "Answer", "time": "14:36, 12/7/2026"]]
+        XCTAssertEqual(DraftQueue.sinceMyLast(nextDay).count, 0, "a reply the next day at the same time is a reply")
     }
 
     func testOlderSavedDraftsStillLoad() throws {

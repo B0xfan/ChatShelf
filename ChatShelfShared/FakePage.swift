@@ -49,11 +49,12 @@ enum FakePage {
           // the account's own (no "message-out" class any more), and the account's own on the right.
           function rowHTML(name, m, i) {
             var time = "16:" + ("0" + i).slice(-2);
-            var body = m[3] === "photo" ? '<img width="240" height="180" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'
+            var body = m[3] === "photo" ? '<img width="240" height="180" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'
               : m[3] === "voice" ? '<span data-icon="audio-play"></span><span>0:19</span>'
               : '<div class="copyable-text" data-pre-plain-text="[' + time + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text"></span></div>';
             var number = chats[name] && chats[name].number || name.replace(/\\D/g, "");
-            return '<div role="row"><div data-id="' + (m[2] ? "true_" : "false_") + number + '@c.us_3EB0' + i + '" style="text-align: ' +
+            var address = number ? number + "@c.us" : "88001122334455@lid";  // no number: WhatsApp's hidden id
+            return '<div role="row"><div data-id="' + (m[2] ? "true_" : "false_") + address + '_3EB0' + i + '" style="text-align: ' +
               (m[2] ? "right" : "left") + '"><div style="display: inline-block; max-width: 65%; text-align: left">' + body + '<span><span>' + time +
               '</span>' + (m[2] ? '<span data-icon="msg-dblcheck" aria-label=" Read "></span>' : "") + '</span></div></div></div>';
           }

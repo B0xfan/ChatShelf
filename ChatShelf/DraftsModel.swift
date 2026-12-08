@@ -63,7 +63,7 @@ extension ShelfModel {
                           theirMessages: theirs.messages, theirEnglish: theirs.english, lastReplyTime: john.lastReply, johnLinks: john.links,
                           note: line("note", 400), noteLink: link, agent: args.agent, lastIn: DraftQueue.key(lastIn),
                           preview: rows?.first { $0["name"] as? String == chat }?["preview"] as? String,
-                          number: read["number"] as? String, business: line("business", 80), listing: line("listing", 100),
+                          number: Self.chatNumber(read), business: line("business", 80), listing: line("listing", 100),
                           did: line("did", 400), unsure: line("unsure", 400))
         // Checked here, with no wait between this and the save, so John's edit can't change in between.
         guard let added = DraftQueue.adding(draft, to: drafts, editing: editingDraft) else {
@@ -75,6 +75,16 @@ extension ShelfModel {
         agentDrafted(args.agent, chat: chat, in: account.id)
         return ["chat": chat, "number": draft.number.map { $0 as Any } ?? NSNull(), "drafted": true, "sent": false, "waitingIn": "Drafts",
                 "replacedOlderDraft": added.replaced, "noteLinkShown": link != nil, "theirMessages": theirs.messages.count]
+    }
+
+    /// The chat's number as Chat Shelf reads it: WhatsApp's own @c.us address, else the chat's name when WhatsApp shows the
+    /// chat as a bare number (an unsaved contact, or a new chat with no messages yet). Never from an agent.
+    static func chatNumber(_ read: JSONObject) -> String? {
+        if let number = read["number"] as? String { return number }
+        guard let raw = read["chat"] as? String else { return nil }
+        let name = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0.properties.generalCategory != .format })) // direction marks
+        guard let digits = WebAddress.phoneDigits(name) else { return nil }
+        return "+" + digits
     }
 
     // MARK: John's clicks
@@ -136,10 +146,15 @@ extension ShelfModel {
         do {
             let read = try await ChatReader.inChat("read", on: page, chat: draft.chat)
             // The wrong-chat guard: the chat that opened must have the number the draft was made for.
-            // Only Chat Shelf's own readings are compared. A chat whose number can't be read now (WhatsApp's hidden ids)
-            // still had to match the draft's chat name exactly to open.
-            if let number = draft.number, let now = read["number"] as? String, now != number {
-                return .failed("Nothing was sent: the chat that opened has \(DraftQueue.phone(now)), not \(DraftQueue.phone(number)). Open the chat and check before sending.")
+            // Only Chat Shelf's own readings are compared, and it fails closed: a draft made for a number sends only to a chat
+            // that reads as that number now. A draft with no number (WhatsApp's hidden ids) keeps the exact-name rule.
+            if let number = draft.number {
+                guard let now = Self.chatNumber(read) else {
+                    return .failed("Nothing was sent: Chat Shelf couldn't confirm this chat is \(DraftQueue.phone(number)). Open the chat and check before sending.")
+                }
+                if now != number {
+                    return .failed("Nothing was sent: the chat that opened has \(DraftQueue.phone(now)), not \(DraftQueue.phone(number)). Open the chat and check before sending.")
+                }
             }
             let lastIn = DraftQueue.key((read["messages"] as? [JSONObject])?.last { $0["fromMe"] as? Bool == false })
             if lastIn != draft.lastIn { return .newer(lastIn) }
