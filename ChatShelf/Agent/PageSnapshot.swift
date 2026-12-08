@@ -185,7 +185,9 @@ enum PageSnapshot {
       const i = [escAttr(s), esc(s), s].map((v) => html.indexOf(v)).filter((n) => n >= 0)[0];
       if (i === undefined) { return "?"; }
       const at = blank(html.slice(0, i)).length;   // the same place in the blanked copy
-      return blanked.slice(Math.max(0, at - 200), at + 80).replace(/>[^<]*</g, ">\u25AB<")
+      // Cut back to whole tags, so no piece of text or value at either edge escapes the blanking below.
+      const cut = blanked.slice(Math.max(0, at - 200), at + 80), whole = cut.slice(cut.indexOf("<"), cut.lastIndexOf(">") + 1);
+      return whole.replace(/>[^<]*</g, ">\u25AB<")
         .replace(/="[^"]*"/g, (v) => v.includes("\u25AE") ? '="\u25AE"' : '=""').replace(/\p{N}/gu, "9").replace(/\s+/g, " ");
     };
     const shapes = found.map((s) => "from " + secrets.get(s) + ", " + s.length + " letters, " + s.split(/\s+/).length + " words"
