@@ -170,11 +170,16 @@ enum PageSnapshot {
 
     // The check before anything leaves the Mac: no text or wording from the page anywhere in the copy, and, outside WhatsApp's
     // styles and layout numbers, no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111") but 9s.
-    const left = [...secrets].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s))).length;
+    const found = [...secrets].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s)));
+    const left = found.length;
+    // Where a leftover sits (never what it says), so a miss can be fixed without the copy leaving the Mac.
+    const styles = (html.match(/<style>[\s\S]*?<\/style>/g) || []).join("");
+    const where = [...new Set(found.map((s) => [s, esc(s), escAttr(s)].some((v) => styles.includes(v)) ? "WhatsApp's styles"
+      : ((html.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
     const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) || DRAWING.has(name) ? "" : a);
     const number = (marks.match(/\p{Nd}+(?:[\s\p{Pd}\u2212.\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
     if (left || number) {
-      return fail("invalid", "the made-up copy still held " + (left ? left + " name or message" + (left === 1 ? "" : "s") : "a number") + " from the page. Nothing was saved.");
+      return fail("invalid", "the made-up copy still held " + (left ? left + " name or message" + (left === 1 ? "" : "s") : "a number") + " from the page" + (where ? " (in " + where + ")" : "") + ". Nothing was saved.");
     }
     if (!sheets) { return fail("invalid", "none of WhatsApp's styles could be read, so the copy would not look like the page. Nothing was saved."); }
     return { html, bytes: html.length, chatOpen: !!main, archived, missingSheets, checked: secrets.size };
