@@ -295,7 +295,11 @@ extension PhoneSelfTest {
           document.body.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches);
           window.csSnap = (screen) => {
             if (drawer) drawer.innerHTML = screen === 'archived' ? inside : '';
-            if (main) { if (screen === 'chat') { if (!main.isConnected) home.insertBefore(main, next); } else main.remove(); }
+            // Leaving a chat is Chat Shelf's Back button, which slides the chat away before WhatsApp closes it.
+            const back = document.getElementById('cs-back');
+            if (main && screen === 'chat') { if (!main.isConnected) home.insertBefore(main, next); }
+            else if (main && document.documentElement.classList.contains('cs-chat') && back) { back.click(); setTimeout(() => main.remove(), 700); }
+            else if (main) main.remove();
             return true;
           };
           // Each slide's frames: how many, the longest gap between two, and how many gaps were over 25 ms (a dropped frame at 60 a second).

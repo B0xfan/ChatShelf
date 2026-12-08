@@ -77,8 +77,8 @@ enum PageSnapshot {
     const until = async (test, ms) => { for (let t = 0; t < ms && !test(); t += 100) { await sleep(100); } return test(); };
 
     collect();
-    // Archived is opened for the copy and closed again, as WhatsApp's own back arrow does.
-    const leaf = Array.from((row ? paneOf(side) : side.parentElement).querySelectorAll("*")).find((el) => !el.children.length && /^(archived|archivados?)$/i.test(el.textContent.trim()));
+    // Archived is opened for the copy and closed again, as WhatsApp's own back arrow does. Not a chat whose last message reads "Archived" (titled).
+    const leaf = Array.from((row ? paneOf(side) : side.parentElement).querySelectorAll("*")).find((el) => !el.children.length && !el.closest("span[title]") && /^(archived|archivados?)$/i.test(el.textContent.trim()));
     let archived = "none", open = null;
     if (leaf && row && !drawer()) {
       press(leaf.closest('button, [role=button], [role=listitem], [role=row]') || leaf);
@@ -130,7 +130,7 @@ enum PageSnapshot {
       return out + "</" + tag + ">";
     };
     let html = "<!DOCTYPE html>" + await walk(document.documentElement);
-    for (const s of document.adoptedStyleSheets || []) { html = html.replace("</head>", "<style>" + await sheet(s) + "</style></head>"); }
+    for (const s of document.adoptedStyleSheets || []) { const text = await sheet(s); html = html.replace("</head>", () => "<style>" + text + "</style></head>"); }
 
     if (open) {
       const back = open.querySelector('[data-icon*="back"], [aria-label="Back"], [aria-label="Atrás"]');
