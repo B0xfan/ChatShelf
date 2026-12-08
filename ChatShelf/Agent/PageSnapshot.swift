@@ -58,6 +58,7 @@ enum PageSnapshot {
 
     // What must not be in the copy: every text and wording the copy is made from, as it was on the page.
     // Text made only of WhatsApp's own words ("Missed voice call") says nothing about anyone and stays.
+    const codeNames = new Set();   // WhatsApp's own names for its icons and parts (data-icon, data-testid), kept in the copy
     const secrets = new Map();   // text -> where on the page it was read (text, or the wording's name)
     const add = (s, from = "text") => { s = (s || "").trim(); if ((s.length >= 6 || (s.length >= 4 && s.includes(" "))) && fakeWords(s) !== s && !secrets.has(s)) { secrets.set(s, from); } };
 
@@ -135,6 +136,7 @@ enum PageSnapshot {
       if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none"), true); }
       // WhatsApp's own test names are lower-case words joined by - or _ ("last-msg-status"); one that carries a chat's name is written over.
       if (name === "data-testid" && !/^[a-z0-9_-]*$/.test(v)) { add(v, name); return fakeWords(v); }
+      if (name === "data-icon" || name === "data-testid") { codeNames.add(v); }
       if (layout(el, name) || NAMES.has(name)) { return long(v, COLOURS.has(name)); }
       // Anything else may hold a name, a number or a message, so it is written over, WhatsApp's own words kept.
       add(v, name);
@@ -172,22 +174,23 @@ enum PageSnapshot {
 
     // The check before anything leaves the Mac: no text or wording from the page anywhere in the copy, and, outside WhatsApp's
     // styles and layout numbers, no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111") but 9s.
-    const found = [...secrets.keys()].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s)));
+    // Looked for outside WhatsApp's styles, which come from WhatsApp, not from chats (font names such as "Helvetica" are in them),
+    // and not counting a hidden text that is only one of WhatsApp's icon or part names, which the copy keeps on purpose.
+    const markup = html.replace(/<style>[\s\S]*?<\/style>/g, "<style></style>");
+    const found = [...secrets.keys()].filter((s) => !codeNames.has(s) && (markup.includes(s) || markup.includes(esc(s)) || markup.includes(escAttr(s))));
     const left = found.length;
     // Where a leftover sits (never what it says), so a miss can be fixed without the copy leaving the Mac.
-    const styles = (html.match(/<style>[\s\S]*?<\/style>/g) || []).join("");
-    const where = [...new Set(found.map((s) => [s, esc(s), escAttr(s)].some((v) => styles.includes(v)) ? "WhatsApp's styles"
-      : ((html.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
+    const where = [...new Set(found.map((s) => ((markup.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text"))].join(", ");
     // Its shape only, never its words: read from where, how long, how many words, and whether it looks like a code name.
     const blank = (t) => found.flatMap((f) => [escAttr(f), esc(f), f]).sort((x, y) => y.length - x.length).reduce((t, f) => t.split(f).join("\u25AE"), t);
-    const blanked = blank(html);
+    const blanked = blank(markup);
     const context = (s) => {
-      const i = [escAttr(s), esc(s), s].map((v) => html.indexOf(v)).filter((n) => n >= 0)[0];
+      const i = [escAttr(s), esc(s), s].map((v) => markup.indexOf(v)).filter((n) => n >= 0)[0];
       if (i === undefined) { return "?"; }
-      const at = blank(html.slice(0, i)).length;   // the same place in the blanked copy
+      const at = blank(markup.slice(0, i)).length;   // the same place in the blanked copy
       // Cut back to whole tags, so no piece of text or value at either edge escapes the blanking below.
       const cut = blanked.slice(Math.max(0, at - 200), at + 80), whole = cut.slice(cut.indexOf("<"), cut.lastIndexOf(">") + 1);
-      return whole.replace(/>[^<]*</g, ">\u25AB<")
+      return whole.replace(/>[^<]*</g, (t) => t.includes("\u25AE") ? ">\u25AE<" : ">\u25AB<")
         .replace(/="[^"]*"/g, (v) => v.includes("\u25AE") ? '="\u25AE"' : '=""').replace(/\p{N}/gu, "9").replace(/\s+/g, " ");
     };
     const shapes = found.map((s) => "from " + secrets.get(s) + ", " + s.length + " letters, " + s.split(/\s+/).length + " words"
