@@ -43,20 +43,22 @@ enum FakePage {
             "Ana": { unread: 2, number: "50688881111", messages: [["Ana", "Hi! Is the board ready?", false],
               ["Me", "Almost. Sign in here: https://playapages.com/me/in?t=0123456789abcdef0123456789abcdef", true],
               ["Ana", "", false, "photo"], ["Ana", "", false, "voice"], ["Ana", "Great, I can pick it up at 4", false]] },
-            "Leo Surf": { unread: 0, number: "50688882222", messages: [["Leo Surf", "Thanks for the wax", false]] }
+            "Leo Surf": { unread: 0, number: "50688882222", old: true, messages: [["Leo Surf", "Thanks for the wax", false]] }
           };
-          // Like WhatsApp Web: one row per message, its id "true_<chat>@c.us_<id>" when the account sent it, a sent tick on
-          // the account's own (no "message-out" class any more), and the account's own on the right.
+          // Like WhatsApp Web's live page (2026-12-07): one row per message, a message id with no address in it, the account's own
+          // with a hidden "You:" label, a sent tick drawn as an SVG titled "wds-ic-read" and sitting on the right; a voice note
+          // with no text. A chat with old: true uses WhatsApp's older ids ("true_<chat>@c.us_<id>" for the account's own).
           function rowHTML(name, m, i) {
-            var time = "16:" + ("0" + i).slice(-2);
+            var time = "4:" + ("0" + i).slice(-2) + " PM";
             var body = m[3] === "photo" ? '<img width="240" height="180" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'
-              : m[3] === "voice" ? '<span data-icon="audio-play"></span><span>0:19</span>'
+              : m[3] === "voice" ? '<div data-testid="ptt_audio_body" aria-label="Voice message"><svg><title>ic-play-arrow-filled</title></svg></div><span>0:19</span>'
               : '<div class="copyable-text" data-pre-plain-text="[' + time + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text"></span></div>';
             var number = chats[name] && chats[name].number || name.replace(/\\D/g, "");
-            var address = number ? number + "@c.us" : "88001122334455@lid";  // no number: WhatsApp's hidden id
-            return '<div role="row"><div data-id="' + (m[2] ? "true_" : "false_") + address + '_3EB0' + i + '" style="text-align: ' +
-              (m[2] ? "right" : "left") + '"><div style="display: inline-block; max-width: 65%; text-align: left">' + body + '<span><span>' + time +
-              '</span>' + (m[2] ? '<span data-icon="msg-dblcheck" aria-label=" Read "></span>' : "") + '</span></div></div></div>';
+            var id = chats[name] && chats[name].old ? (m[2] ? "true_" : "false_") + (number ? number + "@c.us" : "88001122334455@lid") + "_3EB0" + i
+              : "3EB0" + i + "C9A1F2";
+            return '<div role="row"><div data-id="' + id + '" style="text-align: ' + (m[2] ? "right" : "left") + '">' +
+              '<div style="display: inline-block; max-width: 65%; text-align: left"><span aria-label="' + (m[2] ? "You:" : m[0] + ":") + '"></span>' + body +
+              '<span><span>' + time + '</span>' + (m[2] ? '<span aria-label=" Read "><svg><title>wds-ic-read</title></svg></span>' : "") + '</span></div></div></div>';
           }
           function render(name, list) {
             var log = document.querySelector("#main .log");
@@ -92,7 +94,7 @@ enum FakePage {
             document.getElementById("pane-side").innerHTML = Object.keys(chats).filter(function (name) { return chats[name].messages.length; }).map(function (name) {
               var c = chats[name], m = c.messages[c.messages.length - 1];
               return '<div role="listitem"><div tabindex="-1"><div class="cell"><span dir="auto" title="' + name + '">' + name + '</span>' +
-                '<span>16:' + ("0" + (c.messages.length - 1)).slice(-2) + '</span>' + (m[2] ? '<span data-icon="status-dblcheck"></span>' : '') +
+                '<span>4:' + ("0" + (c.messages.length - 1)).slice(-2) + ' PM</span>' + (m[2] ? '<span data-testid="last-msg-status"><svg><title>wds-ic-read</title></svg></span>' : '') +
                   '<span title="' + m[1] + '">' + m[1] + '</span>' +
                 (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div></div>';
             }).join("");
@@ -135,11 +137,9 @@ enum FakePage {
               if (document.querySelector("#main header span").getAttribute("title") === name) { render(name, chats[name].messages); }
               return true;
             },
-            // The open chat's own message ids say "theirs" while their sent ticks stay: what a WhatsApp change could look like.
+            // The open chat's own messages lose their sent ticks but stay on the right: what a WhatsApp change could look like.
             mislabel: function () {
-              Array.prototype.forEach.call(document.querySelectorAll('#main [data-id^="true_"]'), function (el) {
-                el.setAttribute("data-id", el.getAttribute("data-id").replace(/^true_/, "false_"));
-              });
+              Array.prototype.forEach.call(document.querySelectorAll('#main [aria-label=" Read "]'), function (el) { el.remove(); });
               return true;
             },
             // A chat's WhatsApp number changes (its messages' ids), as if the name now led to another person.

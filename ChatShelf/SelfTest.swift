@@ -401,28 +401,27 @@ enum SelfTest {
         report.check("agent lists chats with unread, last message and whose it is", chats.count == 2 && chats.first?["name"] as? String == "Ana"
                      && chats.first?["unread"] as? Int == 2 && chats.first?["preview"] as? String == "Great, I can pick it up at 4"
                      && chats.allSatisfy { $0["lastFromMe"] as? Bool == false && $0["isGroup"] as? Bool == false && $0["number"] is NSNull }
-                     && chats.map { $0["lastTime"] as? String } == ["16:04", "16:00"], "\(chats)")
+                     && chats.map { $0["lastTime"] as? String } == ["4:04 PM", "4:00 PM"], "\(chats)")
 
         let read = (await ask("chats read", ["account": account, "chat": "ana"])["result"] as? JSONObject) ?? [:]
         let messages = read["messages"] as? [JSONObject] ?? []
-        report.check("agent reads a chat's messages: John's own by WhatsApp's message id, its number, dates skipped",
-                     read["chat"] as? String == "Ana" && read["number"] as? String == "+50688881111" && read["jid"] as? String == "50688881111@c.us"
-                     && read["isGroup"] as? Bool == false && messages.count == 5
+        report.check("agent reads a chat's messages as on the live page: John's own by the sent tick, no number from the name, dates skipped",
+                     read["chat"] as? String == "Ana" && read["number"] is NSNull && read["jid"] is NSNull && messages.count == 5
                      && messages.first?["sender"] as? String == "Ana" && messages.map { $0["fromMe"] as? Bool } == [false, true, false, false, false]
                      && messages.last?["text"] as? String == "Great, I can pick it up at 4", "\(read)")
         report.check("a photo and a voice note show as placeholders with their time",
                      messages.count == 5 && messages[2]["text"] as? String == "[photo]" && messages[2]["media"] as? String == "photo"
-                     && messages[3]["text"] as? String == "[voice note 0:19]" && messages[3]["time"] as? String == "16:03", "\(messages)")
+                     && messages[3]["text"] as? String == "[voice note 0:19]" && messages[3]["time"] as? String == "4:03 PM", "\(messages)")
         report.check("agents never get a Playa Pages sign-in link", messages.count == 5
                      && messages[1]["text"] as? String == "Almost. Sign in here: [sign-in link hidden]" && !JSON.string(read).contains("0123456789abcdef"),
                      "\(messages)")
         let inspected = (await ask("chats inspect", ["account": account])["result"] as? JSONObject) ?? [:]
         report.check("chats inspect shows the page's structure with digits masked and no message text",
                      (inspected["messageRows"] as? [JSONObject])?.count == 4 && (inspected["listRows"] as? [JSONObject])?.count == 2
-                     && JSON.string(inspected).contains("false_99999999999@c.us") && !JSON.string(inspected).contains("pick it up"), "\(inspected)")
+                     && JSON.string(inspected).contains("wds-ic-read") && !JSON.string(inspected).contains("pick it up"), "\(inspected)")
         _ = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.mislabel()")
         let mislabelled = await ask("chats read", ["account": account, "chat": "Ana"])
-        report.check("when a sent tick and WhatsApp's id disagree, reading fails loudly instead of passing John's messages off as theirs",
+        report.check("when nothing marks John's messages but they sit on his side, reading fails loudly instead of passing them off as theirs",
                      (mislabelled["error"] as? JSONObject)?["code"] as? String == "invalid"
                      && ((mislabelled["error"] as? JSONObject)?["message"] as? String ?? "").contains("can't tell John's own messages"), "\(mislabelled)")
 
@@ -442,7 +441,7 @@ enum SelfTest {
                      && queued?.english == "See you at 4!\n\nThanks" && queued?.agent == "Claude",
                      "\(draft) typed \(typed ?? "nil") sent \(sentByPage ?? -1) \(String(describing: queued))")
         report.check("a draft notes the message it answers (their newest by default), the note and its link, and is saved",
-                     queued?.theirMessages == [TheirMessage(text: "Thanks for the wax", time: "16:00")] && queued?.number == "+50688882222"
+                     queued?.theirMessages == [TheirMessage(text: "Thanks for the wax", time: "4:00 PM")] && queued?.number == "+50688882222"
                      && queued?.note == "Check the board first."
                      && queued?.noteLink?.absoluteString == "https://playapages.com/admin" && queued?.stale == false
                      && queued?.preview == "Thanks for the wax" && model.file.loadDrafts() == model.drafts, "\(String(describing: queued))")
@@ -451,7 +450,7 @@ enum SelfTest {
         report.check("a newer draft for the same chat replaces the older one; They wrote is always their real newest message",
                      (again["result"] as? JSONObject)?["replacedOlderDraft"] as? Bool == true && model.drafts.count == 1
                      && model.drafts.first?.text == "Other"
-                     && model.drafts.first?.theirMessages == [TheirMessage(text: "Thanks for the wax", time: "16:00", english: "Thanks for the wax")], "\(again)")
+                     && model.drafts.first?.theirMessages == [TheirMessage(text: "Thanks for the wax", time: "4:00 PM", english: "Thanks for the wax")], "\(again)")
         var dropped: [Bool] = []
         for link in ["javascript:alert(1)", "https://playapages.com.evil.example/admin", "http://playapages.com/admin", "https://example.com/"] {
             let reply = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Hi", "note-link": link])

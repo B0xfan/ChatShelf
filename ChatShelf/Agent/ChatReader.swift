@@ -128,16 +128,23 @@ enum ChatReader {
       return el ? el.getAttribute("data-id") || "" : "";
     }
     // A sent, delivered, read or waiting tick: only the account's own messages (and chat-list lines) have one.
+    // Live page (2026-12-07): an icon drawn as an SVG titled "wds-ic-read" with the label " Read ".
     function ticked(el) {
-      return Array.from(el.querySelectorAll("[data-icon], [aria-label]")).some((x) => {
-        const icon = x.getAttribute("data-icon") || "";
-        return (/check|^(msg|status)-time$/.test(icon) && !/box|poll|circle/.test(icon))
+      return Array.from(el.querySelectorAll("[data-icon], [aria-label], svg title")).some((x) => {
+        const icon = x.tagName.toLowerCase() === "title" ? x.textContent || "" : x.getAttribute("data-icon") || "";
+        return (/check|^(msg|status)-time$|^wds-ic-(read|delivered|sent|pending|msg-time|clock)/.test(icon) && !/box|poll|circle/.test(icon))
           || /^\\s*(sent|delivered|read|pending|enviado|entregado|le[ií]do|pendiente)\\s*$/i.test(x.getAttribute("aria-label") || "");
       });
     }
+    // Whose message WhatsApp's id says it is, in its older form ("true_..." for the account's own); null when it says nothing,
+    // as on the live page (2026-12-07), where the sent tick decides. (Not the hidden "You:" label: a reply quoting John may have one.)
+    function said(row) {
+      const prefix = /^(true|false)_/.exec(keyOf(row));
+      return prefix ? prefix[1] === "true" : null;
+    }
     function isMine(row) {
-      const said = /^(true|false)_/.exec(keyOf(row));
-      return said ? said[1] === "true" : ticked(row) || !!(row.closest(".message-out") || row.querySelector(".message-out"));
+      const own = said(row);
+      return own !== null ? own : ticked(row) || !!(row.closest(".message-out") || row.querySelector(".message-out"));
     }
     // The account's own messages showing (WhatsApp's ids, else their time and start of text), to spot one just sent.
     function sentMark() {
@@ -261,9 +268,11 @@ enum ChatReader {
     // What kind of message it is, for a placeholder such as "[voice note 0:19]". A message with text only checks for a
     // big picture (a photo with a caption): a quoted reply's small video or voice icon is not its own.
     function mediaOf(row, captioned) {
-      const icons = captioned ? "" : Array.from(row.querySelectorAll("[data-icon]")).map((el) => el.getAttribute("data-icon")).join(" ");
+      // Icon names, test ids, SVG titles and labels ("ptt_audio_body", "Voice message" on the live page).
+      const icons = captioned ? "" : Array.from(row.querySelectorAll("[data-icon], [data-testid], [aria-label], svg title")).map((el) =>
+        el.tagName.toLowerCase() === "title" ? el.textContent : [el.getAttribute("data-icon"), el.getAttribute("data-testid"), el.getAttribute("aria-label")].join(" ")).join(" ");
       const clocks = leafTexts(row).filter((t) => TIME.test(t));
-      if ((!captioned && row.querySelector("audio")) || /audio-play|ptt|voice/.test(icons)) {
+      if ((!captioned && row.querySelector("audio")) || /audio-play|ptt|voice/i.test(icons)) {
         return "voice note" + (clocks.length > 1 ? " " + clocks[0] : "");  // its length shows before the time
       }
       if (/document|audio-file/.test(icons)) {
@@ -304,17 +313,17 @@ enum ChatReader {
         const head = pre ? /^\\[(.*?)\\]\\s*(.*?):\\s*$/.exec(pre.getAttribute("data-pre-plain-text") || "") : null;
         const body = pre ? pre.querySelector(".selectable-text") || pre : null;
         let text = body ? (body.innerText || "").trim() : "";
-        const key = keyOf(row), said = /^(true|false)_/.exec(key);
+        const key = keyOf(row), whose = said(row);
         // A link preview's picture is not a photo: a message with a link keeps its text only.
         const media = !text || !row.querySelector("a[href]") ? mediaOf(row, !!text) : "";
         if (media) { text = ("[" + media + "] " + text).trim(); }
         if (!text) {
-          if (!said) { continue; }  // a date line or WhatsApp's own notice
+          if (!key) { continue; }  // a date line or WhatsApp's own notice: no message id
           text = "[message Chat Shelf can't show: open the chat]";
         }
         const clocks = leafTexts(row).filter((t) => TIME.test(t));
         list.push({ row: row, key: key, sender: head ? head[2] : "", time: head ? head[1] : clocks.length ? clocks[clocks.length - 1] : "",
-          text: text, media: media, said: said ? said[1] === "true" : null, ticked: ticked(row) });
+          text: text, media: media, said: whose, ticked: ticked(row) });
       }
       // John's own: WhatsApp's id says so; without one, a sent tick, or the sender name of a ticked message.
       const own = new Set(list.filter((m) => m.said === null && m.ticked && m.sender).map((m) => m.sender));
@@ -331,6 +340,7 @@ enum ChatReader {
     }
     // The chat's WhatsApp address from WhatsApp's own message ids ("50687349268@c.us", "...@g.us" for a group, "...@lid" for
     // a hidden id), and its number only from an @c.us address: never from the chat's name, which a contact name can fake.
+    // The live page (2026-12-07) gives message ids without the address, so this finds none there: all three are null.
     function chatId(list) {
       for (const m of list) {
         const jid = /^(?:true|false)_([^_@]+@[a-z.]+)_/.exec(m.key);
