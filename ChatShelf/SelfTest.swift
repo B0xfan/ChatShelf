@@ -476,7 +476,7 @@ enum SelfTest {
                      && agentNotice?.kind == .plain, "\(model.notifier.posted.count - postedBefore) \(agentNotice?.notice.title ?? "")")
         let activity = model.activity.prefix(8).map { "\($0.agent)|\($0.what)|\($0.account)" }
         report.check("Agent Activity lists what the agent did, newest first", activity == Array(repeating: "Claude|Drafted a reply to Leo Surf · waiting in Drafts|\(account)", count: 6) + [
-            "Claude|Read the chat with Ana|\(account)", "Claude|Listed chats|\(account)",
+            "Claude|Saved a made-up copy of WhatsApp's page|\(account)", "Claude|Read the chat with Ana|\(account)",
         ] && model.file.loadActivity() == model.activity, "\(activity)")
         // During Quiet the agent's notification is held back like any other.
         model.setQuiet(true)
