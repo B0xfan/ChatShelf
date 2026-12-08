@@ -298,7 +298,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             pageWidth: document.documentElement.scrollWidth, viewport: [...document.querySelectorAll('meta[name=viewport]')].map(m => m.content),
             classes: document.documentElement.className, platform: navigator.platform, signedIn: !!side,
             nameFont: title ? getComputedStyle(title).fontSize : null, taps: window.csTaps, archChain, archAt, columns, tooWide: wide.length, tooWideFirst: wide.slice(0, 25).map(box), chain,
-            header: under(main && main.querySelector('header'), 4), media, rowOut: rowOf('.message-out .copyable-text'), rowIn: rowOf('.message-in .copyable-text'),
+            header: under(main && main.querySelector('header'), 4), media, rowOut: rowOf('[data-id^="true_"]'), rowIn: rowOf('[data-id^="false_"]'),
             lastRows: main ? [...main.querySelectorAll('[role=row]')].slice(-2).map(r => under(r, 5)) : [],
             icons: main ? [...main.querySelectorAll('header [data-icon]')].map(i => i.getAttribute('data-icon')) : [] }, null, 1);
         })()

@@ -58,19 +58,31 @@ enum Shots {
             await settle(window)
             written += await save("accounts-\(look)", window, model, dir)
 
-            // The Drafts page with the mockup's three kinds of draft: plain, with the helper's note, and one they wrote again after.
+            // The Drafts page as in the approved card redesign: a helper not sure, a step before sending, a plain one they wrote again after.
             let at = { (minute: Double) in today.addingTimeInterval(minute * 60) }
             model.setDrafts([
-                Draft(time: at(906), account: ids[0], chat: "Maria", text: "Yes! Two boards are set aside for Saturday, 8 to 12. See you then.",
-                      theirText: "Can I rent two boards for Saturday morning?", theirTime: "15:05", agent: "Claude"),
-                Draft(time: at(899), account: ids[1], chat: "Casa Verde", text: "¡Recibido! Ya tengo su código. Le confirmo en un rato.",
-                      english: "Got it! I have your code. I'll confirm in a bit.", theirText: "DY3VDA", theirTime: "14:58",
-                      note: "Claim code DY3VDA. Approve it in the admin page first, then send this.",
-                      noteLink: URL(string: "https://playapages.com/admin"), agent: "Claude"),
-                Draft(time: at(895), account: ids[1], chat: "Limpiezas Sol", text: "Ya está, no tiene que hacer nada más. En un rato le mando el enlace para entrar.",
-                      english: "You're all set, nothing else to do. I'll send you the sign-in link shortly.",
-                      theirText: "No entiendo qué tengo que hacer con el código", theirEnglish: "I don't understand what I have to do with the code",
-                      theirTime: "14:57", agent: "Claude", stale: true),
+                Draft(time: at(957), account: ids[1], chat: "+506 8734 9268",
+                      text: "¡Claro! Melanie ya está en Playa Pages: playapages.com/l/melanie-bilingual-babysitting",
+                      english: "Sure! Melanie is on Playa Pages now: playapages.com/l/melanie-bilingual-babysitting",
+                      theirMessages: [TheirMessage(text: "¿Puede poner a mi hija Melanie? Cuida niños y da clases en inglés.", time: "14:36",
+                                                   english: "Can you list my daughter Melanie? She babysits and teaches in English."),
+                                      TheirMessage(text: "[photo]", time: "14:37", media: "photo"),
+                                      TheirMessage(text: "Por favor", time: "14:38", english: "Please")],
+                      lastReplyTime: "14:12", agent: "Claude", number: "+50687349268", business: "Allure Nails", listing: "allure-nails",
+                      did: "added the listing \"Melanie, Bilingual Babysitting\" (live). No claim touched.",
+                      unsure: "she sent a flyer picture it can't read. Open the chat to see it before sending."),
+                Draft(time: at(899), account: ids[1], chat: "Manos Verdes Filadelfia",
+                      text: "¡Recibido! Ya aprobé su código. Ahora le mando el enlace para entrar. https://playapages.com/claim/manos-verdes-filadelfia",
+                      english: "Got it! I approved your code. I'll send you the sign-in link now.",
+                      theirMessages: [TheirMessage(text: "DY3VDA", time: "14:57"),
+                                      TheirMessage(text: "[voice note 0:19]", time: "14:58", media: "voice note 0:19")],
+                      lastReplyTime: "14:46", johnLinks: ["playapages.com/claim/manos-verdes-filadelfia": "14:46"],
+                      note: "approve claim DY3VDA. The code came from the listing's own number.",
+                      noteLink: URL(string: "https://playapages.com/admin"), agent: "Claude", number: "+50688953710",
+                      listing: "manos-verdes-filadelfia", did: "nothing on the site. It found the claim code and left the approval to you."),
+                Draft(time: at(895), account: ids[0], chat: "Maria", text: "Yes! Two boards are set aside for Saturday, 8 to 12. See you then.",
+                      theirMessages: [TheirMessage(text: "Can I rent two boards for Saturday morning?", time: "15:05")],
+                      lastReplyTime: "11:20", agent: "Claude", number: "+50688881111", stale: true),
             ])
             model.showingDrafts = true // not showDrafts(): its check reads the fake pages, which have none of these chats
             await settle(window)

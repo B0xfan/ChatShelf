@@ -11,11 +11,15 @@ struct Draft: Codable, Equatable, Identifiable {
     var text: String
     /// The reply in English, when it is in another language.
     var english: String?
-    /// The message the reply answers, and its English.
-    var theirText: String?
+    /// Their messages since John's last reply, oldest first (photos and voice notes as "[photo]", "[voice note 0:19]"),
+    /// each with the helper's English when it gave one per message.
+    var theirMessages: [TheirMessage] = []
+    /// The helper's English for all of those messages together, when it gave one line for them.
     var theirEnglish: String?
-    /// WhatsApp's time for that message, such as "15:05".
-    var theirTime: String?
+    /// WhatsApp's time of John's last message in the chat when the draft was made, such as "14:12".
+    var lastReplyTime: String?
+    /// Links John already sent in the chat (as `DraftQueue.linkKey` writes them) and when, to mark a link in the reply as already sent.
+    var johnLinks: [String: String] = [:]
     /// Something John must do first, with an optional web page for it.
     var note: String?
     var noteLink: URL?
@@ -24,10 +28,38 @@ struct Draft: Codable, Equatable, Identifiable {
     var lastIn: String?
     /// The chat's last-message line in WhatsApp's chat list when the draft was made, to spot a newer message without opening the chat.
     var preview: String?
+    /// The chat's WhatsApp number ("+50687349268"), read by Chat Shelf, never given by an agent. Send refuses a chat with another number.
+    var number: String?
+    /// From the helper, for the card: the business, its Playa Pages listing id, what the helper already did, why it is unsure.
+    var business: String?
+    var listing: String?
+    var did: String?
+    var unsure: String?
     /// They wrote again after the draft was made.
     var stale = false
     /// John changed the reply himself: an agent can't replace it.
     var editedByJohn = false
+}
+
+/// One of their messages on a draft.
+struct TheirMessage: Codable, Equatable {
+    var text: String
+    /// WhatsApp's time, such as "15:05".
+    var time: String?
+    var english: String?
+    /// A photo, voice note and so on ("photo", "voice note 0:19"); `text` then starts with it in brackets.
+    var media: String?
+}
+
+/// A link in a reply, and when John already sent it in the chat (nil: new).
+struct ReplyLink: Hashable {
+    var shown: String
+    var sentAt: String?
+}
+
+/// Why a draft can't be made, in words an agent can act on.
+struct DraftProblem: Error, Equatable {
+    var message: String
 }
 
 enum DraftQueue {
@@ -54,7 +86,98 @@ enum DraftQueue {
     /// A draft made while the chat's row wasn't readable says nothing either.
     static func newerInList(_ draft: Draft, rows: [[String: Any]]) -> Bool {
         guard let before = draft.preview, let row = rows.first(where: { $0["name"] as? String == draft.chat }) else { return false }
-        return row["mine"] as? Bool != true && (row["preview"] as? String ?? "") != before
+        return row["lastFromMe"] as? Bool != true && (row["preview"] as? String ?? "") != before
+    }
+
+    /// The messages after John's last one, as `chats read` gives them: everything they wrote since he last replied.
+    static func sinceMyLast(_ messages: [[String: Any]]) -> [[String: Any]] {
+        let start = messages.lastIndex { $0["fromMe"] as? Bool == true }.map { $0 + 1 } ?? 0
+        return Array(messages[start...])
+    }
+
+    /// Their messages since John's last reply with the helper's English (`--their-english`: one line, or a JSON list,
+    /// which the CLI makes from the flag given more than once). A list goes one per message, or one per message not in
+    /// English, in order; a single line covers them all. Refuses when a message is clearly not English and has none.
+    static func theirMessages(_ messages: [[String: Any]], english raw: String?) throws -> (messages: [TheirMessage], english: String?) {
+        var theirs = sinceMyLast(messages).map {
+            TheirMessage(text: $0["text"] as? String ?? "", time: shortTime($0["time"] as? String), media: $0["media"] as? String)
+        }
+        let given = englishList(raw)
+        let foreign = theirs.indices.filter { AgentText.clearlyNotEnglish(theirs[$0].text) }
+        if given.isEmpty {
+            guard foreign.isEmpty else {
+                let list = foreign.map { "\"\(theirs[$0].text)\"" }.joined(separator: ", ")
+                throw DraftProblem(message: "their messages since John's last reply are not in English: \(list). Give --their-english "
+                                   + "once per message, in order (or one --their-english for all of them together).")
+            }
+            return (theirs, nil)
+        }
+        if given.count == 1 && theirs.count != 1 && foreign.count != 1 { return (theirs, given[0]) }
+        let targets = given.count == theirs.count ? Array(theirs.indices) : given.count == foreign.count ? foreign : nil
+        guard let targets else {
+            throw DraftProblem(message: "--their-english was given \(given.count) times, but there are \(theirs.count) messages from them "
+                               + "since John's last reply, \(foreign.count) of them not in English. Give one per message, or one for all of them.")
+        }
+        for (index, english) in zip(targets, given) where !english.isEmpty { theirs[index].english = english }
+        if let missing = foreign.first(where: { theirs[$0].english == nil }) {
+            throw DraftProblem(message: "--their-english is empty for \"\(theirs[missing].text)\", which is not in English.")
+        }
+        return (theirs, nil)
+    }
+
+    /// John's last message in the chat: its time, and the links he sent in the chat with when (the latest time for each).
+    static func johnsSide(_ messages: [[String: Any]]) -> (lastReply: String?, links: [String: String]) {
+        var links: [String: String] = [:]
+        for message in messages where message["fromMe"] as? Bool == true {
+            for key in linkKeys(message["text"] as? String ?? "") { links[key] = shortTime(message["time"] as? String) ?? "" }
+        }
+        let last = messages.last { $0["fromMe"] as? Bool == true }
+        return (shortTime(last?["time"] as? String), links)
+    }
+
+    private static let linkFinder = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// The links in a text, each as host and path ("playapages.com/l/allure-nails"): no scheme, www, query or trailing slash,
+    /// so the same page matches however it was written.
+    static func linkKeys(_ text: String) -> [String] {
+        linkFinder.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let url = match.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  var host = url.host?.lowercased() else { return nil }
+            if host.hasPrefix("www.") { host.removeFirst(4) }
+            let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
+            return host + path
+        }
+    }
+
+    /// The reply's links for the card: Playa Pages' own as just their path ("/l/allure-nails"), with when John already sent each.
+    static func replyLinks(_ draft: Draft) -> [ReplyLink] {
+        var seen = Set<String>()
+        return linkKeys(draft.text).filter { seen.insert($0).inserted }.map { key in
+            ReplyLink(shown: key.hasPrefix("playapages.com/") ? String(key.dropFirst("playapages.com".count)) : key, sentAt: draft.johnLinks[key])
+        }
+    }
+
+    /// A Playa Pages listing id the card can link to (letters, digits and dashes only), as https://playapages.com/l/<id>.
+    static func listingLink(_ listing: String?) -> URL? {
+        guard let listing, listing.range(of: #"^[a-z0-9][a-z0-9-]{0,99}$"#, options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://playapages.com/l/" + listing)
+    }
+
+    /// `--their-english` as a list: a JSON list of lines, or one line.
+    static func englishList(_ raw: String?) -> [String] {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return [] }
+        if raw.hasPrefix("["), let list = try? JSONDecoder().decode([String?].self, from: Data(raw.utf8)) {
+            return list.map { ($0 ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+        return [raw]
+    }
+
+    /// "+50687349268" as WhatsApp writes Costa Rican numbers, "+506 8734 9268"; other countries' as given.
+    static func phone(_ number: String) -> String {
+        let digits = number.filter(\.isNumber)
+        guard digits.hasPrefix("506"), digits.count == 11 else { return "+" + digits }
+        let local = digits.dropFirst(3)
+        return "+506 \(local.prefix(4)) \(local.suffix(4))"
     }
 
     /// The note's button only opens Playa Pages' own site over https; any other link is dropped.

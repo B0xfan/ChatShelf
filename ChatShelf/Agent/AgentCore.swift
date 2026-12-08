@@ -13,6 +13,8 @@ struct AgentCommand {
         var name: String
         var kind: Kind = .string
         var required = false
+        /// Given more than once, the CLI passes the values on as a JSON list.
+        var repeatable = false
         var help: String
     }
 
@@ -124,7 +126,8 @@ enum AgentRouter {
         } catch {
             reply = AgentError.invalid(error.localizedDescription).json
         }
-        return JSON.data(reply)
+        // Agents never get a Playa Pages sign-in link, whatever the command (chat previews, messages, the box's text).
+        return JSON.data(AgentText.hidingSignInLinks(reply))
     }
 }
 

@@ -6,7 +6,7 @@ import WebKit
 /// these lookups fail with a clear "not_ready" or "invalid" error instead of guessing; update the selectors then.
 @MainActor
 enum ChatReader {
-    /// Runs one operation ("list", "peek", "read" or "draft") in the page, in its own script world,
+    /// Runs one operation ("list", "read" or "draft") in the page, in its own script world,
     /// apart from WhatsApp's own scripts.
     /// With `here` (a chat's name), "read" and "draft" use the open chat, only if it is still that one, instead of opening one.
     static func run(_ op: String, on webView: WKWebView, chat: String = "", text: String = "", limit: Int = 30, here: String = "") async throws -> JSONObject {
@@ -108,13 +108,57 @@ enum ChatReader {
     return box ? "box:" + (box.innerText || "").replace(/\\s+/g, " ").trim() : "";
     """
 
+    /// What the page's messages are, shared by the reader and the Drafts page's Send: each message row, whose own
+    /// message it is, and the chat's number. No text leaves the page from here except through the operations.
+    /// shortcut: WhatsApp's message id ("true_" for the account's own), its tick icons and labels are not a public interface.
+    /// The reader fails loudly ("invalid") when they disagree, instead of passing John's messages off as theirs.
+    static let helpers = """
+    const flat = (s) => (s || "").replace(/\\s+/g, " ").trim();
+    const MARKS = /[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g;  // invisible direction marks
+    const TIME = /^\\d{1,2}:\\d{2}(\\s?[ap]\\.?\\s?m\\.?)?$/i;
+    function messageRows() {
+      const main = document.querySelector("#main");
+      if (!main) { return []; }
+      const rows = Array.from(main.querySelectorAll('[role="row"]'));
+      return rows.length ? rows : Array.from(main.querySelectorAll("[data-pre-plain-text]"));
+    }
+    // WhatsApp's id for the message: "true_<chat>@c.us_<id>" when the account sent it, "false_..." when the other side did.
+    function keyOf(row) {
+      const el = row.matches("[data-id]") ? row : row.querySelector("[data-id]") || (row.getAttribute("role") === "row" ? null : row.closest("[data-id]"));
+      return el ? el.getAttribute("data-id") || "" : "";
+    }
+    // A sent, delivered, read or waiting tick: only the account's own messages (and chat-list lines) have one.
+    function ticked(el) {
+      return Array.from(el.querySelectorAll("[data-icon], [aria-label]")).some((x) => {
+        const icon = x.getAttribute("data-icon") || "";
+        return (/check|^(msg|status)-time$/.test(icon) && !/box|poll|circle/.test(icon))
+          || /^\\s*(sent|delivered|read|pending|enviado|entregado|le[ií]do|pendiente)\\s*$/i.test(x.getAttribute("aria-label") || "");
+      });
+    }
+    function isMine(row) {
+      const said = /^(true|false)_/.exec(keyOf(row));
+      return said ? said[1] === "true" : ticked(row) || !!(row.closest(".message-out") || row.querySelector(".message-out"));
+    }
+    // The newest own message and how many show, which changes when the account sends one.
+    function sentMark() {
+      const mine = messageRows().filter(isMine);
+      return mine.length + "|" + (mine.length ? keyOf(mine[mine.length - 1]) : "");
+    }
+    """
+
     static let script = """
     const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
     const fail = (code, message) => ({ ok: false, code: code, message: message });
+    \(helpers)
     const signedOut = !!document.querySelector('\(Bridge.signedOutSelector)');
     const notReady = signedOut
       ? fail("signed_out", "this account is signed out of WhatsApp: it shows the QR code. John needs to link it again in Chat Shelf.")
       : fail("not_ready", "WhatsApp is not showing its chat list in this account yet. It may still be loading. Try again in a minute.");
+    // John's key presses on the page, so a chat is never switched under his typing.
+    if (!document.chatShelfKeys) {
+      document.chatShelfKeys = true;
+      document.addEventListener("keydown", (e) => { if (e.isTrusted) { document.chatShelfKeyAt = Date.now(); } }, true);
+    }
 
     function rows() {
       const pane = document.querySelector("#pane-side");
@@ -129,7 +173,8 @@ enum ChatReader {
       const preview = titled.length > 1 ? titled[titled.length - 1].getAttribute("title") : "";
       const badge = Array.from(row.querySelectorAll("[aria-label]")).find((el) => /unread|no le[ií]d|não lid/i.test(el.getAttribute("aria-label")));
       const unread = badge ? (parseInt(badge.textContent, 10) || 1) : 0;
-      return { name: name, preview: preview, unread: unread };
+      // The last line is John's own when it shows a sent tick.
+      return { name: name, preview: preview, unread: unread, lastFromMe: ticked(row) };
     }
     function openName() {
       const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
@@ -140,16 +185,28 @@ enum ChatReader {
     async function settled() {
       let last = -1;
       for (let i = 0, still = 0; i < 40 && (still < 8 || last <= 1); i++) {
-        const now = document.querySelectorAll("#main [data-pre-plain-text]").length;
+        const now = messageRows().length;
         still = now === last ? still + 1 : 0;
         last = now;
         await sleep(100);
       }
     }
+    // Before switching chats: never while John has text in a box or typed in the last 3 s (waits up to 10 s for him to stop).
+    async function johnFree() {
+      for (let i = 0; i < 20; i++) {
+        if (Array.from(document.querySelectorAll('[contenteditable="true"]')).some((box) => flat(box.innerText))) {
+          return fail("busy", "a message box or the search in this account already has text (\\"" + (openName() || "no chat") +
+            "\\" is open), maybe John is typing. Chat Shelf did not switch chats. Nothing was changed.");
+        }
+        if (Date.now() - (document.chatShelfKeyAt || 0) > 3000) { return null; }
+        await sleep(500);
+      }
+      return fail("busy", "John is typing in this account's WhatsApp. Chat Shelf did not switch chats. Nothing was changed. Try again in a minute.");
+    }
     // A number with its + country code also matches a chat WhatsApp shows under that number written another way.
     const number = /^\\+[\\d\\s().-]+$/.test(chat.trim()) ? chat.replace(/\\D/g, "") : "";
     const sameNumber = (name) => {
-      const plain = name.replace(/[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g, "").trim();  // invisible direction marks
+      const plain = name.replace(MARKS, "").trim();
       return !!number && /^\\+/.test(plain) && plain.replace(/\\D/g, "") === number;
     };
     async function open(chat) {
@@ -171,6 +228,8 @@ enum ChatReader {
       }
       const name = matches[0].name;
       if (openName() === name) { return { name: name }; }
+      const busy = await johnFree();
+      if (busy) { return busy; }
       // Press on the name itself: WhatsApp's open handler sits below the row's wrapper, and events only bubble up.
       const target = matches[0].row.querySelector("span[title]") || matches[0].row;
       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
@@ -183,28 +242,94 @@ enum ChatReader {
       }
       return fail("invalid", "could not open the chat \\"" + name + "\\".");
     }
-    function messages(max) {
-      const nodes = Array.from(document.querySelectorAll("#main [data-pre-plain-text]"));
-      return nodes.slice(-max).map((node) => {
-        const pre = /^\\[(.*?)\\]\\s*(.*?):\\s*$/.exec(node.getAttribute("data-pre-plain-text") || "");
-        const body = node.querySelector(".selectable-text") || node;
-        return { fromMe: !!node.closest(".message-out"), sender: pre ? pre[2] : "", time: pre ? pre[1] : "", text: (body.innerText || "").trim() };
-      });
+    function leafTexts(row) {
+      return Array.from(row.querySelectorAll("span, div")).filter((el) => !el.children.length)
+        .map((el) => (el.textContent || "").replace(MARKS, "").trim()).filter(Boolean);
     }
-    function sentCount() { return document.querySelectorAll("#main .message-out").length; }
+    // A message with no text of its own: what kind it is, for a placeholder such as "[voice note 0:19]".
+    function mediaOf(row) {
+      const icons = Array.from(row.querySelectorAll("[data-icon]")).map((el) => el.getAttribute("data-icon")).join(" ");
+      const clocks = leafTexts(row).filter((t) => TIME.test(t));
+      if (row.querySelector("audio") || /audio-play|ptt|voice/.test(icons)) {
+        return "voice note" + (clocks.length > 1 ? " " + clocks[0] : "");  // its length shows before the time
+      }
+      if (/document|audio-file/.test(icons)) {
+        const name = leafTexts(row).find((t) => /\\.[a-z0-9]{2,5}$/i.test(t) && !TIME.test(t));
+        return "document" + (name ? ": " + name : "");
+      }
+      if (row.querySelector("video") || /video|media-play|gif/.test(icons)) { return "video"; }
+      const big = Array.from(row.querySelectorAll("img")).map((img) => {
+        const box = img.getBoundingClientRect();
+        return { w: box.width || img.width || 0, h: box.height || img.height || 0 };
+      }).find((b) => b.w >= 100);
+      if (big) { return Math.abs(big.w - big.h) < 4 && big.w <= 200 ? "sticker" : "photo"; }
+      if (/location/.test(icons)) { return "location"; }
+      return "";
+    }
+    // Which side of the chat a message sits on, where the page is laid out: John's own sit on the right.
+    function side(row) {
+      const outer = row.getBoundingClientRect();
+      const inner = row.querySelector("[data-pre-plain-text], img, audio, video");
+      const box = inner && inner.getBoundingClientRect();
+      if (!box || !box.width || outer.width < 100) { return ""; }
+      const left = box.left - outer.left, right = outer.right - box.right;
+      return left > right + 40 ? "right" : right > left + 40 ? "left" : "";
+    }
+    // The page's shape around a message (no text, digits as 9), for the "can't tell" error.
+    function shape(row) {
+      return JSON.stringify({ ids: Array.from(row.querySelectorAll("[data-id]")).concat(row.matches("[data-id]") ? [row] : [])
+          .map((el) => (el.getAttribute("data-id") || "").replace(/\\d/g, "9").slice(0, 30)),
+        icons: Array.from(row.querySelectorAll("[data-icon]")).map((el) => el.getAttribute("data-icon")),
+        labels: Array.from(row.querySelectorAll("[aria-label]")).map((el) => el.getAttribute("aria-label") || "").filter((l) => l.length <= 12),
+        side: side(row) });
+    }
+    function messages() {
+      const list = [];
+      for (const row of messageRows()) {
+        const pre = row.matches("[data-pre-plain-text]") ? row : row.querySelector("[data-pre-plain-text]");
+        const head = pre ? /^\\[(.*?)\\]\\s*(.*?):\\s*$/.exec(pre.getAttribute("data-pre-plain-text") || "") : null;
+        const body = pre ? pre.querySelector(".selectable-text") || pre : null;
+        let text = body ? (body.innerText || "").trim() : "";
+        const key = keyOf(row), said = /^(true|false)_/.exec(key);
+        // A link preview's picture is not a photo: a message with a link keeps its text only.
+        const media = !text || !row.querySelector("a[href]") ? mediaOf(row) : "";
+        if (media) { text = ("[" + media + "] " + text).trim(); }
+        if (!text) {
+          if (!said) { continue; }  // a date line or WhatsApp's own notice
+          text = "[message Chat Shelf can't show: open the chat]";
+        }
+        const clocks = leafTexts(row).filter((t) => TIME.test(t));
+        list.push({ row: row, key: key, sender: head ? head[2] : "", time: head ? head[1] : clocks.length ? clocks[clocks.length - 1] : "",
+          text: text, media: media, said: said ? said[1] === "true" : null, ticked: ticked(row) });
+      }
+      // John's own: WhatsApp's id says so; without one, a sent tick, or the sender name of a ticked message.
+      const own = new Set(list.filter((m) => m.said === null && m.ticked && m.sender).map((m) => m.sender));
+      for (const m of list) {
+        m.fromMe = m.said !== null ? m.said : m.ticked || own.has(m.sender) || !!(m.row.closest(".message-out") || m.row.querySelector(".message-out"));
+      }
+      const wrong = list.find((m) => m.ticked && !m.fromMe)
+        || (!list.some((m) => m.fromMe) ? list.find((m) => side(m.row) === "right") : null);
+      if (wrong) {
+        return fail("invalid", "Chat Shelf can't tell John's own messages from theirs in \\"" + (openName() || "") + "\\": WhatsApp's page " +
+          "may have changed. Nothing was changed; tell John. Page shape: " + shape(wrong.row));
+      }
+      return list;
+    }
+    // The chat's WhatsApp number: its name when that is a number, else from a message id with a phone address.
+    function chatNumber(name, list) {
+      const plain = (name || "").replace(MARKS, "").trim();
+      if (/^\\+[\\d\\s().-]+$/.test(plain)) { return "+" + plain.replace(/\\D/g, ""); }
+      for (const m of list) {
+        const jid = /^(?:true|false)_(\\d{6,15})@c\\.us_/.exec(m.key);
+        if (jid) { return "+" + jid[1]; }
+      }
+      return null;
+    }
 
     if (op === "list") {
       const list = rows();
       if (!list) { return notReady; }
       return { chats: list.map(rowInfo).filter((c) => c.name).slice(0, limit), open: openName() };
-    }
-    // For the Drafts page: the list as "list" gives it, plus whether the last message is John's own (it shows a sent tick).
-    // shortcut: the tick's icon names are WhatsApp's, not a public interface; if they change, John's own messages read as theirs.
-    if (op === "peek") {
-      const list = rows();
-      if (!list) { return notReady; }
-      return { chats: list.map((row) => Object.assign(rowInfo(row), {
-        mine: !!row.querySelector('[data-icon*="dblcheck"], [data-icon$="-check"], [data-icon="status-time"], [data-icon="msg-time"]') })) };
     }
     const composer = () => document.querySelector('#main footer [contenteditable="true"]');
     const opened = here ? (openName() === here && !document.chatShelfTouched ? { name: here }
@@ -217,7 +342,11 @@ enum ChatReader {
       const box = composer(), blocks = box ? Array.from(box.children).filter((el) => el.tagName === "P") : [];
       const draft = !box ? "" : blocks.length ? blocks.map((p) => (p.innerText || "").replace(/\\n$/, "")).join("\\n")
         : (box.innerText || "").replace(/\\n+$/, "");
-      return { chat: opened.name, messages: messages(limit), draft: draft };
+      const list = messages();
+      if (list.ok === false) { return list; }
+      return { chat: opened.name, number: chatNumber(opened.name, list), draft: draft,
+        messages: list.slice(-limit).map((m) => Object.assign({ fromMe: m.fromMe, sender: m.sender, time: m.time, text: m.text },
+          m.media ? { media: m.media } : {})) };
     }
     if (op === "draft") {
       const box = composer();
@@ -226,7 +355,7 @@ enum ChatReader {
         return fail("busy", "the message box in \\"" + opened.name + "\\" already has text, maybe John is typing. Nothing was changed.");
       }
       if (here) { await settled(); }  // a chat that just loaded is still showing its earlier messages
-      const before = sentCount();
+      const before = sentMark();
       box.focus();
       const range = document.createRange();
       range.selectNodeContents(box);
@@ -236,12 +365,12 @@ enum ChatReader {
       selection.addRange(range);
       // A line break goes in as the Shift+Enter kind ("insertLineBreak"), never as Enter or a key press: Enter sends in WhatsApp.
       const lines = text.split("\\n");
-      for (let i = 0; i < lines.length && sentCount() === before; i++) {
+      for (let i = 0; i < lines.length && sentMark() === before; i++) {
         if (i > 0) { document.execCommand("insertLineBreak"); }
         if (lines[i]) { document.execCommand("insertText", false, lines[i]); }
       }
       await sleep(150);
-      if (sentCount() !== before) {
+      if (sentMark() !== before) {
         return fail("sent", "WhatsApp sent a message while the reply was being typed in \\"" + opened.name + "\\". Do not try again; tell John.");
       }
       const typed = (box.innerText || "").replace(/\\s+/g, " ").trim();

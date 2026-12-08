@@ -14,7 +14,7 @@ enum AgentCommands {
                  "unread": model.unreadCount(account.id), "shown": model.state.book.selectedID == account.id] as JSONObject
             }]
         },
-        AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts and the last message.",
+        AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts, the last message (preview) and lastFromMe: true when that last message is John's own (it shows a sent tick), such as his reply or his business's away message. Playa Pages sign-in links show as [sign-in link hidden].",
                      params: [accountParam, .init(name: "limit", kind: .integer, help: "at most this many chats (default 30)")],
                      example: "chatshelf chats list --account \"Surf Shop\" --json", readOnly: true,
                      log: { _, _ in ActivityLog.listed }) { args, model in
@@ -22,7 +22,7 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
-        AgentCommand(name: "chats read", summary: "Open a chat and return its latest text messages and any reply waiting in its message box (draft). This shows that chat in its account and marks it read, as when John clicks it.",
+        AgentCommand(name: "chats read", summary: "Open a chat and return its latest messages, oldest first, each with fromMe (true for John's own, his away and greeting messages too), sender, time and text, plus the chat's WhatsApp number when Chat Shelf can read it, and any text waiting in its message box (draft). A photo, voice note, sticker, video or document shows as a placeholder such as [photo] or [voice note 0:19] (with media set): open the chat to see it. Playa Pages sign-in links show as [sign-in link hidden]. This shows that chat in its account and marks it read, as when John clicks it. Refuses (busy) while John has text in a WhatsApp box or is typing, instead of switching chats under him; it fails (invalid) if it can't tell John's messages from theirs.",
                      params: [accountParam, chatParam,
                               .init(name: "limit", kind: .integer, help: "at most this many of the latest messages (default 30)")],
                      example: "chatshelf chats read --account \"Surf Shop\" --chat \"Ana\" --json",
@@ -32,14 +32,18 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
-        AgentCommand(name: "reply draft", summary: "Put a reply on Chat Shelf's Drafts page for John to check and send. Nothing is typed into WhatsApp and nothing is sent: John reads it there and presses Send himself. Opens the chat first (or starts one with a phone number) to note their newest message, so Chat Shelf can warn John if they write again before he sends. A newer draft for the same chat replaces the older one. Give --english for a reply not in English and --their-english for their newest message when it is not in English. Fails if the number is not on WhatsApp.",
+        AgentCommand(name: "reply draft", summary: "Put a reply on Chat Shelf's Drafts page for John to check and send. Nothing is typed into WhatsApp and nothing is sent: John reads it there and presses Send himself. Opens the chat first (or starts one with a phone number) to note their messages since John's last reply and the chat's number, so Chat Shelf can warn John if they write again and Send refuses a chat with another number. A newer draft for the same chat replaces the older one. Refuses (usage) a reply not in English without --english, and their messages since John's last reply not in English without --their-english. Fails if the number is not on WhatsApp.",
                      params: [accountParam, chatParam,
                               .init(name: "text", required: true, help: "the reply, as it will be sent. Line breaks stay line breaks"),
                               .init(name: "english", help: "the reply in English, when it is in another language, so John knows what it says"),
                               .init(name: "their-text", help: "ignored, kept so older callers still work: the Drafts page always shows their newest message as read from the chat"),
-                              .init(name: "their-english", help: "their newest message in English, when it is in another language"),
+                              .init(name: "their-english", repeatable: true, help: "their messages since John's last reply in English, when they are in another language: give it once per message, oldest first (or once per message not in English), or once for all of them together. Over MCP, a JSON list of strings does the same"),
                               .init(name: "note", help: "something John must do before sending, shown on the draft, such as \"Claim code DY3VDA. Approve it in the admin page first, then send this.\""),
-                              .init(name: "note-link", help: "a Playa Pages page (https://playapages.com/...) the note's button opens, such as the admin page. Other links are dropped")],
+                              .init(name: "note-link", help: "a Playa Pages page (https://playapages.com/...) the note's button opens, such as the admin page. Other links are dropped"),
+                              .init(name: "business", help: "the business this chat is with, such as \"Allure Nails\", shown on the draft"),
+                              .init(name: "listing", help: "its Playa Pages listing id, such as allure-nails"),
+                              .init(name: "did", help: "what you already did for this chat, such as \"Added the listing Melanie, Bilingual Babysitting\""),
+                              .init(name: "unsure", help: "why you are not sure about this reply, such as \"She sent a flyer I can't read\"")],
                      example: "chatshelf reply draft --account \"Surf Shop\" --chat \"Ana\" --text \"¡Sí, la tabla está lista!\" --english \"Yes, the board is ready!\" --json",
                      log: { _, result in "Drafted a reply to \(result["chat"] ?? "") · waiting in Drafts" }) { args, model in
             try await model.draftReply(args, in: account(args, model))

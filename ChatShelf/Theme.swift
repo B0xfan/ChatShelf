@@ -38,6 +38,11 @@ enum Theme {
     static let noteFill = dynamic(light: 0xFFF4E0, dark: 0x3A2E14)
     static let noteBorder = dynamic(light: 0xF0C36D, dark: 0x7A5A1E)
     static let noteText = dynamic(light: 0x6B4500, dark: 0xFFD58A)
+    // Drafts card redesign (approved 2026-12-07 20:24): the blue "Before you send" bar and the grey photo or voice note label.
+    static let beforeFill = dynamic(light: 0xE8F0FB, dark: 0x1B2A3D)
+    static let beforeBorder = dynamic(light: 0x9FBBE0, dark: 0x35507A)
+    static let beforeText = dynamic(light: 0x1D3A63, dark: 0xA9C8F0)
+    static let chip = dynamic(light: 0xE5E5EA, dark: 0x48484C)
     static let staleFill = dynamic(light: 0xFDECEC, dark: 0x3A1C1C)
     static let staleBorder = dynamic(light: 0xE8A3A3, dark: 0x7A3434)
     static let staleText = dynamic(light: 0x7A1A1A, dark: 0xFFB4B4)

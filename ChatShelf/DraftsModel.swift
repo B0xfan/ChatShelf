@@ -29,7 +29,8 @@ extension ShelfModel {
 
     // MARK: From agents
 
-    /// `reply draft`: opens the chat to note their newest message, then puts the reply on the Drafts page.
+    /// `reply draft`: opens the chat to note their messages since John's last reply and the chat's number, then puts the
+    /// reply on the Drafts page. Refuses a reply, or messages of theirs, clearly not in English without the helper's English.
     /// Nothing is typed into WhatsApp and nothing is sent.
     func draftReply(_ args: Args, in account: Account) async throws -> JSONObject {
         let text = Self.cleanReply(try args.required("text"))
@@ -38,19 +39,30 @@ extension ShelfModel {
             let value = Self.cleanReply(args.string(name) ?? "")
             return value.isEmpty ? nil : value
         }
+        let english = given("english")
+        if english == nil, AgentText.clearlyNotEnglish(text) {
+            throw AgentError.usage("the reply is not in English. Give --english with what it says, so John can check it.")
+        }
         // Only Playa Pages' own pages get a button: a link from an agent is never a way to send John anywhere else.
         let link = given("note-link").flatMap(DraftQueue.allowedLink)
         let page = self.page(for: account), asked = try args.required("chat")
         let read = try await ChatReader.inChat("read", on: page, chat: asked)
         let chat = read["chat"] as? String ?? asked
-        // "They wrote" is always their newest message as read from the chat, never text an agent gives (--their-text is ignored).
-        let lastIn = (read["messages"] as? [JSONObject])?.last { $0["fromMe"] as? Bool == false }
-        let rows = (try? await ChatReader.run("peek", on: page.webView))?["chats"] as? [JSONObject]
-        let draft = Draft(time: Date(), account: account.id, chat: chat, text: text, english: given("english"),
-                          theirText: lastIn?["text"] as? String, theirEnglish: lastIn == nil ? nil : given("their-english"),
-                          theirTime: DraftQueue.shortTime(lastIn?["time"] as? String),
+        let messages = read["messages"] as? [JSONObject] ?? []
+        // "They wrote" is always read from the chat, never text an agent gives (--their-text is ignored).
+        let theirs: (messages: [TheirMessage], english: String?)
+        do { theirs = try DraftQueue.theirMessages(messages, english: args.string("their-english")) } catch let problem as DraftProblem {
+            throw AgentError.usage(AgentText.hidingSignInLinks(problem.message) as? String ?? problem.message)
+        }
+        let lastIn = messages.last { $0["fromMe"] as? Bool == false }
+        let rows = (try? await ChatReader.run("list", on: page.webView, limit: 1000))?["chats"] as? [JSONObject]
+        let john = DraftQueue.johnsSide(messages)
+        let draft = Draft(time: Date(), account: account.id, chat: chat, text: text, english: english,
+                          theirMessages: theirs.messages, theirEnglish: theirs.english, lastReplyTime: john.lastReply, johnLinks: john.links,
                           note: given("note"), noteLink: link, agent: args.agent, lastIn: DraftQueue.key(lastIn),
-                          preview: rows?.first { $0["name"] as? String == chat }?["preview"] as? String)
+                          preview: rows?.first { $0["name"] as? String == chat }?["preview"] as? String,
+                          number: read["number"] as? String, business: given("business"), listing: given("listing"),
+                          did: given("did"), unsure: given("unsure"))
         // Checked here, with no wait between this and the save, so John's edit can't change in between.
         guard let added = DraftQueue.adding(draft, to: drafts, editing: editingDraft) else {
             throw AgentError(code: "busy", message: "John has changed the draft waiting for \(chat) himself. Nothing was changed; tell John.", exit: 1)
@@ -59,8 +71,8 @@ extension ShelfModel {
         do { try file.saveDrafts(added.drafts) } catch { throw AgentError.invalid("Chat Shelf couldn't save the draft: \(error.localizedDescription)") }
         drafts = added.drafts
         agentDrafted(args.agent, chat: chat, in: account.id)
-        return ["chat": chat, "drafted": true, "sent": false, "waitingIn": "Drafts", "replacedOlderDraft": added.replaced,
-                "noteLinkShown": link != nil]
+        return ["chat": chat, "number": draft.number.map { $0 as Any } ?? NSNull(), "drafted": true, "sent": false, "waitingIn": "Drafts",
+                "replacedOlderDraft": added.replaced, "noteLinkShown": link != nil, "theirMessages": theirs.messages.count]
     }
 
     // MARK: John's clicks
@@ -88,7 +100,7 @@ extension ShelfModel {
     func checkDrafts() async {
         for id in Set(drafts.map(\.account)) {
             guard let webView = pages[id]?.webView,
-                  let rows = (try? await ChatReader.run("peek", on: webView))?["chats"] as? [JSONObject] else { continue }
+                  let rows = (try? await ChatReader.run("list", on: webView, limit: 1000))?["chats"] as? [JSONObject] else { continue }
             for draft in drafts where draft.account == id && !draft.stale && DraftQueue.newerInList(draft, rows: rows) {
                 change(draft.id) { $0.stale = true }
             }
@@ -121,6 +133,11 @@ extension ShelfModel {
         let page = self.page(for: account)
         do {
             let read = try await ChatReader.inChat("read", on: page, chat: draft.chat)
+            // The wrong-chat guard: the chat that opened must have the number the draft was made for.
+            if let number = draft.number, read["number"] as? String != number {
+                let shown = (read["number"] as? String).map(DraftQueue.phone) ?? "a number Chat Shelf couldn't read"
+                return .failed("Nothing was sent: the chat that opened has \(shown), not \(DraftQueue.phone(number)). Open the chat and check before sending.")
+            }
             let lastIn = DraftQueue.key((read["messages"] as? [JSONObject])?.last { $0["fromMe"] as? Bool == false })
             if lastIn != draft.lastIn { return .newer(lastIn) }
             let chat = read["chat"] as? String ?? draft.chat
@@ -135,7 +152,7 @@ extension ShelfModel {
         } catch let error as AgentError {
             switch error.code {
             case "sent": return .failed("WhatsApp sent part of this reply while it was being typed. Open the chat and check before pressing Send again; discard this draft if it all went out.")
-            case "busy": return .failed("The message box in \(draft.chat) already has text. Open the chat, send or clear it, then try again.")
+            case "busy": return .failed("Nothing was sent: \(error.message) Send or clear that text, then try again.")
             case "not_ready": return .failed("WhatsApp in \(account.name) is still loading. Try again in a minute.")
             case "signed_out": return .failed("\(account.name) is signed out of WhatsApp. Link it again, then try again.")
             case "not_found": return .failed("Chat Shelf can't find \(draft.chat) in WhatsApp's chat list. Open the chat in WhatsApp, then try again.")
@@ -162,14 +179,13 @@ extension ShelfModel {
     /// shortcut: the send button's label and icon names are WhatsApp's, not a public interface; Enter is the fallback.
     static let pressSend = """
     const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-    const flat = (s) => (s || "").replace(/\\s+/g, " ").trim();
+    \(ChatReader.helpers)
     const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
     const open = header ? (header.getAttribute("title") || header.textContent || "").trim() : "";
     const box = document.querySelector('#main footer [contenteditable="true"]');
     if (open !== chat || !box) { return "the chat was closed"; }
     if (!flat(box.innerText)) { return "the reply was not in the message box"; }
-    const sent = () => document.querySelectorAll("#main .message-out").length;
-    const before = sent();
+    const before = sentMark();
     const labelled = Array.from(document.querySelectorAll("#main footer [aria-label]"))
       .find((el) => /^(send|enviar)$/i.test((el.getAttribute("aria-label") || "").trim()));
     const icon = document.querySelector('#main footer [data-icon="send"], #main footer [data-icon="wds-ic-send-filled"]');
@@ -182,7 +198,7 @@ extension ShelfModel {
     }
     // WhatsApp empties the box and shows the message as soon as it sends.
     for (let i = 0; i < 50; i++) {
-      if (sent() > before || !flat(box.innerText)) { return "sent"; }
+      if (sentMark() !== before || !flat(box.innerText)) { return "sent"; }
       await sleep(100);
     }
     box.focus();

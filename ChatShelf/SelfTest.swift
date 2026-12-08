@@ -398,14 +398,27 @@ enum SelfTest {
 
         let account = model.accounts[0].name
         let chats = ((await ask("chats list", ["account": account])["result"] as? JSONObject)?["chats"] as? [JSONObject]) ?? []
-        report.check("agent lists chats with unread and last message", chats.count == 2 && chats.first?["name"] as? String == "Ana"
-                     && chats.first?["unread"] as? Int == 2 && chats.first?["preview"] as? String == "Great, I can pick it up at 4", "\(chats)")
+        report.check("agent lists chats with unread, last message and whose it is", chats.count == 2 && chats.first?["name"] as? String == "Ana"
+                     && chats.first?["unread"] as? Int == 2 && chats.first?["preview"] as? String == "Great, I can pick it up at 4"
+                     && chats.allSatisfy { $0["lastFromMe"] as? Bool == false }, "\(chats)")
 
         let read = (await ask("chats read", ["account": account, "chat": "ana"])["result"] as? JSONObject) ?? [:]
         let messages = read["messages"] as? [JSONObject] ?? []
-        report.check("agent reads a chat's messages", read["chat"] as? String == "Ana" && messages.count == 3
-                     && messages.first?["sender"] as? String == "Ana" && messages[1]["fromMe"] as? Bool == true
+        report.check("agent reads a chat's messages: John's own by WhatsApp's message id, its number, dates skipped",
+                     read["chat"] as? String == "Ana" && read["number"] as? String == "+50688881111" && messages.count == 5
+                     && messages.first?["sender"] as? String == "Ana" && messages.map { $0["fromMe"] as? Bool } == [false, true, false, false, false]
                      && messages.last?["text"] as? String == "Great, I can pick it up at 4", "\(read)")
+        report.check("a photo and a voice note show as placeholders with their time",
+                     messages.count == 5 && messages[2]["text"] as? String == "[photo]" && messages[2]["media"] as? String == "photo"
+                     && messages[3]["text"] as? String == "[voice note 0:19]" && messages[3]["time"] as? String == "16:03", "\(messages)")
+        report.check("agents never get a Playa Pages sign-in link", messages.count == 5
+                     && messages[1]["text"] as? String == "Almost. Sign in here: [sign-in link hidden]" && !JSON.string(read).contains("0123456789abcdef"),
+                     "\(messages)")
+        _ = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.mislabel()")
+        let mislabelled = await ask("chats read", ["account": account, "chat": "Ana"])
+        report.check("when a sent tick and WhatsApp's id disagree, reading fails loudly instead of passing John's messages off as theirs",
+                     (mislabelled["error"] as? JSONObject)?["code"] as? String == "invalid"
+                     && ((mislabelled["error"] as? JSONObject)?["message"] as? String ?? "").contains("can't tell John's own messages"), "\(mislabelled)")
 
         model.setQuiet(false)
         let postedBefore = model.notifier.posted.count
@@ -423,15 +436,16 @@ enum SelfTest {
                      && queued?.english == "See you at 4!\n\nThanks" && queued?.agent == "Claude",
                      "\(draft) typed \(typed ?? "nil") sent \(sentByPage ?? -1) \(String(describing: queued))")
         report.check("a draft notes the message it answers (their newest by default), the note and its link, and is saved",
-                     queued?.theirText == "Thanks for the wax" && queued?.theirTime == "16:00" && queued?.note == "Check the board first."
+                     queued?.theirMessages == [TheirMessage(text: "Thanks for the wax", time: "16:00")] && queued?.number == "+50688882222"
+                     && queued?.note == "Check the board first."
                      && queued?.noteLink?.absoluteString == "https://playapages.com/admin" && queued?.stale == false
                      && queued?.preview == "Thanks for the wax" && model.file.loadDrafts() == model.drafts, "\(String(describing: queued))")
         let again = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Other", "their-text": "Gracias por la cera",
                                               "their-english": "Thanks for the wax"])
         report.check("a newer draft for the same chat replaces the older one; They wrote is always their real newest message",
                      (again["result"] as? JSONObject)?["replacedOlderDraft"] as? Bool == true && model.drafts.count == 1
-                     && model.drafts.first?.text == "Other" && model.drafts.first?.theirText == "Thanks for the wax"
-                     && model.drafts.first?.theirEnglish == "Thanks for the wax" && model.drafts.first?.theirTime == "16:00", "\(again)")
+                     && model.drafts.first?.text == "Other"
+                     && model.drafts.first?.theirMessages == [TheirMessage(text: "Thanks for the wax", time: "16:00", english: "Thanks for the wax")], "\(again)")
         var dropped: [Bool] = []
         for link in ["javascript:alert(1)", "https://playapages.com.evil.example/admin", "http://playapages.com/admin", "https://example.com/"] {
             let reply = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Hi", "note-link": link])
@@ -458,6 +472,15 @@ enum SelfTest {
         let noDraft = await ask("drafts discard", ["account": account, "chat": "Leo Surf"])
         report.check("an agent can discard a draft, and is told when there is none", (discarded["result"] as? JSONObject)?["discarded"] as? String == "Leo Surf"
                      && model.drafts.isEmpty && (noDraft["error"] as? JSONObject)?["code"] as? String == "not_found", "\(discarded) \(noDraft)")
+
+        // Never switching chats under John: text in the open chat's box stops a read of another chat.
+        let leoPage = model.pages[model.accounts[0].id]?.webView
+        _ = try? await leoPage?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = 'John typing'; true")
+        let underJohn = await ask("chats read", ["account": account, "chat": "Ana"])
+        let stayed = try? await leoPage?.evaluateJavaScript("document.querySelector('#main header span').getAttribute('title')") as? String
+        _ = try? await leoPage?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; true")
+        report.check("an agent never switches chats while John has text in a WhatsApp box", (underJohn["error"] as? JSONObject)?["code"] as? String == "busy"
+                     && stayed == "Leo Surf", "\(underJohn) \(stayed ?? "nil")")
 
         let partial = await ask("reply draft", ["account": account, "chat": "Leo", "text": "Hi"])
         report.check("agent never picks a chat by part of its name", (partial["error"] as? JSONObject)?["code"] as? String == "not_found", "\(partial)")
@@ -522,7 +545,8 @@ enum SelfTest {
         let freshSent = try? await firstPage?.webView.evaluateJavaScript("chatShelfTest.sent.length") as? Int
         report.check("agent starts a new chat by phone number and its draft waits in Drafts, nothing typed or sent",
                      (fresh["result"] as? JSONObject)?["drafted"] as? Bool == true && (fresh["result"] as? JSONObject)?["sent"] as? Bool == false
-                     && freshBox == "" && freshSent == 0 && model.drafts.first?.chat == "+50687349268" && model.drafts.first?.theirText == nil,
+                     && freshBox == "" && freshSent == 0 && model.drafts.first?.chat == "+50687349268" && model.drafts.first?.theirMessages == []
+                     && model.drafts.first?.number == "+50687349268",
                      "\(fresh) box \(freshBox ?? "nil") sent \(freshSent ?? -1)")
         let reread = (await ask("chats read", ["account": account, "chat": "+50687349268"])["result"] as? JSONObject) ?? [:]
         report.check("agent reads a chat by its number, with an empty message box",
@@ -535,6 +559,25 @@ enum SelfTest {
         let local = await ask("reply draft", ["account": account, "chat": "8734 9268", "text": "Hola"])
         report.check("a number without its + country code is never guessed", (local["error"] as? JSONObject)?["code"] as? String == "not_found",
                      "\(local)")
+        // English: a reply, or their messages since John's last reply, clearly in another language need the helper's English.
+        let spanish = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "¿Cuándo puede pasar a recoger la tabla mañana?"])
+        _ = try? await firstPage?.webView.evaluateJavaScript("chatShelfTest.incoming('Leo Surf', '¿Me puede guardar una tabla para el sábado?')")
+        let theirSpanish = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Sure, it's yours."])
+        report.check("reply draft refuses a reply or their messages not in English without the English",
+                     (spanish["error"] as? JSONObject)?["code"] as? String == "usage" && (theirSpanish["error"] as? JSONObject)?["code"] as? String == "usage"
+                     && ((theirSpanish["error"] as? JSONObject)?["message"] as? String ?? "").contains("¿Me puede guardar"), "\(spanish) \(theirSpanish)")
+        let rich = await ask("reply draft", ["account": account, "chat": "Leo Surf", "text": "Sure, it's yours.",
+                                             "their-english": JSON.string(["", "Can you keep a board for me for Saturday?"]),
+                                             "business": "Leo Surf School", "listing": "leo-surf", "did": "Nothing yet", "unsure": "Which board?"])
+        let kept = model.drafts.first
+        report.check("their messages since John's last reply are kept, each with its English, with the helper's business, listing, did and unsure",
+                     (rich["result"] as? JSONObject)?["theirMessages"] as? Int == 2 && kept?.theirMessages.map(\.text) == ["Thanks for the wax", "¿Me puede guardar una tabla para el sábado?"]
+                     && kept?.theirMessages.map(\.english) == [nil, "Can you keep a board for me for Saturday?"] && kept?.business == "Leo Surf School"
+                     && kept?.listing == "leo-surf" && kept?.did == "Nothing yet" && kept?.unsure == "Which board?", "\(rich) \(String(describing: kept))")
+        let repeated = try? AgentCLI.parse(["--chat", "Leo Surf", "--text", "Hi", "--their-english", "One", "--their-english", "Two"],
+                                          for: AgentCommands.all.first { $0.name == "reply draft" }!)
+        report.check("--their-english given twice reaches Chat Shelf as a list", DraftQueue.englishList(repeated?["their-english"]) == ["One", "Two"],
+                     "\(String(describing: repeated))")
         let loadsBefore = firstPage?.loads ?? 0
         firstPage?.load()
         _ = await waitUntil { (firstPage?.loads ?? 0) > loadsBefore }
@@ -573,6 +616,16 @@ enum SelfTest {
         await model.sendDraft(ana?.id ?? UUID())
         let anyway: [String] = await js("chatShelfTest.sent") ?? []
         report.check("Send Anyway, once the warning shows, sends it", anyway.last == "See you at 4!" && model.drafts.isEmpty, "\(anyway)")
+
+        // The wrong-chat guard: Send refuses when the chat that opens has another number than the draft was made for.
+        let numbered = await draft("Leo Surf", "Number check")
+        let _: Bool? = await js("chatShelfTest.renumber('Leo Surf', '50699990000')")
+        await model.sendDraft(numbered?.id ?? UUID())
+        let notSent: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send refuses a chat whose number changed since the draft", notSent.count == anyway.count && model.drafts.count == 1
+                     && (model.draftProblems[numbered?.id ?? UUID()] ?? "").contains("has +506 9999 0000, not +506 8888 2222"), "\(model.draftProblems)")
+        let _: Bool? = await js("chatShelfTest.renumber('Leo Surf', '50688882222')")
+        model.discardDraft(numbered?.id ?? UUID())
 
         // John's own message in the chat is not "they wrote again"; theirs is, found from the chat list without opening it.
         let leo2 = await draft("Leo Surf", "One more thing")

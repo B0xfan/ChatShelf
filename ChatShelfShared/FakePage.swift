@@ -38,23 +38,39 @@ enum FakePage {
         </div>
         <script>
           // Laid out like WhatsApp Web's chat list and open chat, off screen, for the agent self-test.
+          // Each message: [sender, text, John's own, kind]. Kind "photo" or "voice" has no text, as on WhatsApp Web.
           var chats = {
-            "Ana": { unread: 2, messages: [["Ana", "Hi! Is the board ready?", false], ["Me", "Almost", true], ["Ana", "Great, I can pick it up at 4", false]] },
-            "Leo Surf": { unread: 0, messages: [["Leo Surf", "Thanks for the wax", false]] }
+            "Ana": { unread: 2, number: "50688881111", messages: [["Ana", "Hi! Is the board ready?", false],
+              ["Me", "Almost. Sign in here: https://playapages.com/me/in?t=0123456789abcdef0123456789abcdef", true],
+              ["Ana", "", false, "photo"], ["Ana", "", false, "voice"], ["Ana", "Great, I can pick it up at 4", false]] },
+            "Leo Surf": { unread: 0, number: "50688882222", messages: [["Leo Surf", "Thanks for the wax", false]] }
           };
+          // Like WhatsApp Web: one row per message, its id "true_<chat>@c.us_<id>" when the account sent it, a sent tick on
+          // the account's own (no "message-out" class any more), and the account's own on the right.
+          function rowHTML(name, m, i) {
+            var time = "16:" + ("0" + i).slice(-2);
+            var body = m[3] === "photo" ? '<img width="240" height="180" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'
+              : m[3] === "voice" ? '<span data-icon="audio-play"></span><span>0:19</span>'
+              : '<div class="copyable-text" data-pre-plain-text="[' + time + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text"></span></div>';
+            var number = chats[name] && chats[name].number || name.replace(/\\D/g, "");
+            return '<div role="row"><div data-id="' + (m[2] ? "true_" : "false_") + number + '@c.us_3EB0' + i + '" style="text-align: ' +
+              (m[2] ? "right" : "left") + '"><div style="display: inline-block; max-width: 65%; text-align: left">' + body + '<span><span>' + time +
+              '</span>' + (m[2] ? '<span data-icon="msg-dblcheck" aria-label=" Read "></span>' : "") + '</span></div></div></div>';
+          }
+          function render(name, list) {
+            var log = document.querySelector("#main .log");
+            log.innerHTML = '<div role="row"><span>TODAY</span></div>' + list.map(function (m) { return rowHTML(name, m, chats[name].messages.indexOf(m)); }).join("");
+            Array.prototype.forEach.call(log.querySelectorAll(".selectable-text"), function (span, i) {
+              span.textContent = list.filter(function (m) { return !m[3]; })[i][1];
+            });
+          }
           function openChat(name) {
             var main = document.getElementById("main");
             main.querySelector("header span").setAttribute("title", name);
             main.querySelector("header span").textContent = name;
-            var render = function (list) {
-              main.querySelector(".log").innerHTML = list.map(function (m) {
-                return '<div class="' + (m[2] ? "message-out" : "message-in") + '"><div class="copyable-text" data-pre-plain-text="[16:0' +
-                  chats[name].messages.indexOf(m) + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text">' + m[1] + '</span></div></div>';
-              }).join("");
-            };
             // Like WhatsApp Web: the header and newest message show first, the earlier messages a moment later.
-            render(chats[name].messages.slice(-1));
-            setTimeout(function () { if (main.querySelector("header span").getAttribute("title") === name) { render(chats[name].messages); } }, 400);
+            render(name, chats[name].messages.slice(-1));
+            setTimeout(function () { if (main.querySelector("header span").getAttribute("title") === name) { render(name, chats[name].messages); } }, 400);
             main.querySelector("footer [contenteditable]").textContent = "";
           }
           // Like WhatsApp Web: Enter (without Shift) sends what is in the box. So does the Enter-like "new paragraph" input.
@@ -62,12 +78,7 @@ enum FakePage {
             var box = document.querySelector("#main footer [contenteditable]"), text = box.innerText.trim();
             if (!text) { return; }
             var name = document.querySelector("#main header span").getAttribute("title");
-            if (chats[name]) { chats[name].messages.push(["Me", text, true]); renderRows(); }
-            var out = document.createElement("div");
-            out.className = "message-out";
-            out.innerHTML = '<div class="copyable-text" data-pre-plain-text="[16:09, 12/5/2026] Me: "><span class="selectable-text"></span></div>';
-            out.querySelector("span").textContent = text;
-            document.querySelector("#main .log").appendChild(out);
+            if (chats[name]) { chats[name].messages.push(["Me", text, true]); renderRows(); render(name, chats[name].messages); }
             box.textContent = "";
             window.chatShelfTest.sent.push(text);
           }
@@ -102,7 +113,7 @@ enum FakePage {
                 return;
               }
               starting.remove();
-              chats["+" + phone] = { unread: 0, messages: [] };
+              chats["+" + phone] = { unread: 0, number: phone, messages: [] };
               openChat("+" + phone);
             }, 600);
           }
@@ -119,13 +130,20 @@ enum FakePage {
               chats[name].messages.push([name, text, false]);
               chats[name].unread += 1;
               renderRows();
-              if (document.querySelector("#main header span").getAttribute("title") === name) {
-                var line = document.createElement("div");
-                line.className = "message-in";
-                line.innerHTML = '<div class="copyable-text" data-pre-plain-text="[16:30, 12/5/2026] ' + name + ': "><span class="selectable-text"></span></div>';
-                line.querySelector("span").textContent = text;
-                document.querySelector("#main .log").appendChild(line);
-              }
+              if (document.querySelector("#main header span").getAttribute("title") === name) { render(name, chats[name].messages); }
+              return true;
+            },
+            // The open chat's own message ids say "theirs" while their sent ticks stay: what a WhatsApp change could look like.
+            mislabel: function () {
+              Array.prototype.forEach.call(document.querySelectorAll('#main [data-id^="true_"]'), function (el) {
+                el.setAttribute("data-id", el.getAttribute("data-id").replace(/^true_/, "false_"));
+              });
+              return true;
+            },
+            // A chat's WhatsApp number changes (its messages' ids), as if the name now led to another person.
+            renumber: function (name, digits) {
+              chats[name].number = digits;
+              if (document.querySelector("#main header span").getAttribute("title") === name) { render(name, chats[name].messages); }
               return true;
             },
             // Swaps the chat list for a stand-in of WhatsApp's QR code, and back.

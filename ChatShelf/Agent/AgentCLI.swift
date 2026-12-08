@@ -91,18 +91,20 @@ enum AgentCLI {
     /// --name value pairs, checked against the command's params.
     static func parse(_ words: [String], for command: AgentCommand) throws -> [String: String] {
         var values: [String: String] = [:]
+        var repeated: [String: [String]] = [:]
         var index = 0
         while index < words.count {
             let word = words[index]
             guard word.hasPrefix("--") else { throw AgentError.usage("unexpected \"\(word)\". Run `chatshelf \(command.name) --help`") }
             let name = String(word.dropFirst(2))
-            guard command.params.contains(where: { $0.name == name }) else {
+            guard let param = command.params.first(where: { $0.name == name }) else {
                 throw AgentError.usage("\(command.name) has no option --\(name). Run `chatshelf \(command.name) --help`")
             }
             guard index + 1 < words.count else { throw AgentError.usage("--\(name) needs a value") }
-            values[name] = words[index + 1]
+            if param.repeatable { repeated[name, default: []].append(words[index + 1]) } else { values[name] = words[index + 1] }
             index += 2
         }
+        for (name, list) in repeated { values[name] = list.count == 1 ? list[0] : JSON.string(list) }
         for param in command.params where param.required && values[param.name] == nil {
             throw AgentError.usage("missing --\(param.name). Example: \(command.example)")
         }
@@ -135,7 +137,7 @@ enum AgentCLI {
 
     static func usage(_ command: AgentCommand) -> String {
         var lines = [command.summary, "", "  chatshelf \(command.name)" + command.params.map { param in
-            let shown = "--\(param.name) <\(param.kind.rawValue)>"
+            let shown = "--\(param.name) <\(param.kind.rawValue)>" + (param.repeatable ? "..." : "")
             return " " + (param.required ? shown : "[\(shown)]")
         }.joined()]
         if !command.params.isEmpty { lines.append("") }

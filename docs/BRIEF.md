@@ -47,7 +47,9 @@ no in-app purchases.
   Send click on the Drafts page sends (docs/DRAFTS.md).
   A chat can be named by phone number with its + country code: with no chat in the list, the account's
   page loads WhatsApp's send?phone= address to start one (refused while John has text in a box).
-  Reply line breaks are typed like Shift+Enter, never Enter; `chats read` returns any text waiting in the box.
+  Reply line breaks are typed like Shift+Enter, never Enter; `chats read` returns any text waiting in the box,
+  fromMe per message, placeholders for photos and voice notes and the chat's number; `chats list` gives lastFromMe.
+  Sign-in links are hidden from agents; replies and their messages need English (docs/DRAFTS.md).
   Checked live 2026-12-07: five new-number welcome drafts typed exact, nothing sent, and drafts survive a reload.
 - Camera and microphone, asked only when WhatsApp Web needs them (voice and video notes).
 

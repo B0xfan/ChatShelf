@@ -6,6 +6,11 @@
   The yes covers build, test, review, commit, push of branch feat/drafts-page, merge to main
   and install on his Mac (installed app backed up first). Do not ask him again.
 
+- 2026-12-07 20:24 CST: John approved the card redesign (Workbench artifact
+  https://claude.ai/artifact/FKtjSnJHbM1GmiFEGtdqf7). Same coverage: build, test, review, commit, merge, install.
+- 2026-12-07 evening: John asked for chat reading to "work perfectly" (fromMe, lastFromMe, placeholders, hidden sign-in
+  links, English checks, wrong-chat guards). That request is his yes to build, test and install; do not ask again.
+
 ## What it is
 Replies the helper drafts (`chatshelf reply draft`) wait on a Drafts page in Chat Shelf instead of
 being typed into WhatsApp's message box. John reads each one (with English under Spanish), then
@@ -30,6 +35,32 @@ presses Send, Edit or Discard. Only his Send click sends; no agent command can s
 
 - `drafts discard --account --chat` lets an agent take its own outdated draft off (sends nothing; drafts John
   changed or is editing stay).
+
+## Reading chats (branch fix/chat-reading)
+- John's own messages: WhatsApp no longer marks them with a "message-out" class. Chat Shelf now reads each message row's
+  WhatsApp id ("true_<chat>@c.us_..." is the account's own, away and greeting messages too); without an id, a sent tick
+  (or the sender name of a ticked message). A sent tick on a message read as theirs, or messages on John's side with none
+  read as his, makes `chats read` fail ("invalid", with the page's shape, no text) instead of guessing.
+  The test page builds rows the same way (no message-out class).
+- `chats list` gives `lastFromMe` per chat (sent tick on the chat's last line).
+- `chats read` gives `number` (from the chat's name when it is a number, else from a message id with a phone address;
+  WhatsApp's hidden "@lid" ids give none) and placeholders: [photo], [voice note 0:19], [sticker], [video],
+  [document: name.pdf], with `media` set.
+- Every answer to an agent hides https://playapages.com/me/in?t=<token> as [sign-in link hidden]; the app's screens and
+  John's sending keep the links.
+- `reply draft` refuses (usage) a reply clearly not in English without --english, and their messages since John's last
+  reply not in English without --their-english (given once per message, once per non-English message, or once for all;
+  repeat the flag or pass a JSON list). Short text, emoji, links and bilingual messages never count.
+- New optional flags: --business, --listing, --did, --unsure. The draft keeps every message of theirs since John's last
+  reply, the time of that reply, the links John already sent in the chat, and the chat's number.
+- Wrong-chat guards: every chat switch (agent reads and drafts, and Send) refuses while any WhatsApp box has text, and
+  waits up to 10 s while John typed in the last 3 s. Send refuses when the chat that opens has another number.
+
+## Card (approved redesign)
+Header: account, business (else chat name), the number, drafted time, Open chat. Listing line. Amber "Helper not sure"
+bar (Send then asks once more), blue "Before you send" bar with its button, the red newer-message warning. Left: since
+your last reply (time), each message with time and English, photos and voice notes as grey labels. Right: the reply with
+its English and "Links in this reply" (new, or already sent at a time). "What the helper did". Send to <number>.
 
 ## Checked
 - Cloud run 47933694420 green (Mac self-test with the drafts checks, iPhone). Screens: drafts and drafts-empty,
