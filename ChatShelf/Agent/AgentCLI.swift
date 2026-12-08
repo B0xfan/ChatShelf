@@ -105,6 +105,10 @@ enum AgentCLI {
             index += 2
         }
         for (name, list) in repeated { values[name] = list.count == 1 ? list[0] : JSON.string(list) }
+        for param in command.params where param.secret && values[param.name] == "-" {
+            values[param.name] = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         for param in command.params where param.required && values[param.name] == nil {
             throw AgentError.usage("missing --\(param.name). Example: \(command.example)")
         }

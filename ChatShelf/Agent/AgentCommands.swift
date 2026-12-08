@@ -132,6 +132,14 @@ enum AgentCommands {
             model.select(account.id)
             return ["shown": account.name]
         },
+        AgentCommand(name: "links key set", summary: "Set the key chatshelf:// links from Playa Pages' admin page are signed with (the same as the Worker's CHATSHELF_LINK_KEY secret). Links without a good signature are ignored. Give --key - to pass it on standard input. The key is never shown back.",
+                     params: [.init(name: "key", required: true, secret: true, help: "the key: 64 or more hex characters. - reads it from standard input")],
+                     example: "printf %s \"$KEY\" | chatshelf links key set --key - --json", log: { _, _ in "Set the key for chatshelf:// links" }) { args, model in
+            let key = try args.required("key")
+            guard key.count >= 64, key.allSatisfy(\.isHexDigit) else { throw AgentError.usage("--key must be 64 or more hex characters") }
+            try model.file.saveLinkKey(key)
+            return ["set": true]
+        },
         AgentCommand(name: "account reload", summary: "Reload an account's WhatsApp page. Use when it is stuck. It stays signed in.",
                      params: [accountParam], example: "chatshelf account reload --account \"Surf Shop\" --json",
                      log: { _, _ in "Reloaded the account" }) { args, model in

@@ -37,23 +37,49 @@ final class AccountLookTests: XCTestCase {
     }
 
     func testChatLink() {
-        let link = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hola%0AHi%20%26%20bye")!)
+        let link = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hola%0AHi%20%26%20bye&exp=5&sig=ab")!)
         XCTAssertEqual(link?.account, "Playa Pages")
         XCTAssertEqual(link?.phone, "50687349268")
         XCTAssertEqual(link?.text, "Hola\nHi & bye")
-        let form = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa+Pages&phone=50687349268&text=Hola+Leo%2B1")!)
+        XCTAssertEqual(link?.exp, 5)
+        XCTAssertEqual(link?.sig, "ab")
+        let form = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa+Pages&phone=50687349268&text=Hola+Leo%2B1&exp=5&sig=ab")!)
         XCTAssertEqual(form?.account, "Playa Pages")
         XCTAssertEqual(form?.text, "Hola Leo+1")
-        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20")!)?.text, "")
-        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268")!)?.text, "")
-        for bad in ["chatshelf://chat?account=Playa%20Pages&phone=%2B50687349268&text=Hi",   // + is not a digit
-                    "chatshelf://chat?account=Playa%20Pages&phone=506%208734%209268&text=Hi", // nor a space
-                    "chatshelf://chat?account=Playa%20Pages&phone=123&text=Hi",               // too short
-                    "chatshelf://chat?phone=50687349268&text=Hi",                             // no account
-                    "chatshelf://send?account=Playa%20Pages&phone=50687349268&text=Hi",
-                    "https://chat?account=Playa%20Pages&phone=50687349268&text=Hi",
-                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=" + String(repeating: "a", count: 2001)] {
+        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20&exp=5&sig=ab")!)?.text, "")
+        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&exp=5&sig=ab")!)?.text, "")
+        for bad in ["chatshelf://chat?account=Playa%20Pages&phone=%2B50687349268&text=Hi&exp=5&sig=ab",   // + is not a digit
+                    "chatshelf://chat?account=Playa%20Pages&phone=506%208734%209268&text=Hi&exp=5&sig=ab", // nor a space
+                    "chatshelf://chat?account=Playa%20Pages&phone=123&text=Hi&exp=5&sig=ab",               // too short
+                    "chatshelf://chat?phone=50687349268&text=Hi&exp=5&sig=ab",                             // no account
+                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hi&exp=soon&sig=ab",    // no expiry
+                    "chatshelf://send?account=Playa%20Pages&phone=50687349268&text=Hi&exp=5&sig=ab",
+                    "https://chat?account=Playa%20Pages&phone=50687349268&text=Hi&exp=5&sig=ab",
+                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&exp=5&sig=ab&text=" + String(repeating: "a", count: 2001)] {
             XCTAssertNil(WebAddress.chatLink(URL(string: bad)!), bad)
         }
+    }
+
+    /// The same key, lines and signature as test/chatshelf-link.test.mjs in Playa Pages, so both sides sign alike.
+    func testChatLinkSignature() {
+        let key = String(repeating: "0123456789abcdef", count: 4)
+        XCTAssertEqual(WebAddress.linkSignature(key: key, account: "Playa Pages", phone: "50611112222", text: "Hola\nHi + bye ñ", exp: 1765000000),
+                       "8ce82998f3d57f92195e0ecb15d588449d00fad13d045995f55ff3caf90aeb88")
+        let now = Date(timeIntervalSince1970: 1765000000 - 600)
+        func url(_ text: String, exp: Int = 1765000000, sig: String? = nil) -> URL {
+            let sig = sig ?? WebAddress.linkSignature(key: key, account: "Playa Pages", phone: "50611112222", text: text, exp: exp)
+            let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?")))!
+            return URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50611112222&text=\(encoded)&exp=\(exp)&sig=\(sig)")!
+        }
+        XCTAssertEqual(WebAddress.checkChatLink(url("Hola\nHi + bye ñ"), key: key, now: now), .signed(account: "Playa Pages", phone: "50611112222", text: "Hola\nHi + bye ñ"))
+        XCTAssertEqual(WebAddress.checkChatLink(url("Hola"), key: nil, now: now), .unsigned)               // no key set yet
+        XCTAssertEqual(WebAddress.checkChatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50611112222&text=Hi")!, key: key, now: now), .unsigned)
+        XCTAssertEqual(WebAddress.checkChatLink(url("Hola", sig: String(repeating: "0", count: 64)), key: key, now: now), .badSignature)
+        XCTAssertEqual(WebAddress.checkChatLink(url("Hola"), key: String(repeating: "f", count: 64), now: now), .badSignature)   // another key
+        XCTAssertEqual(WebAddress.checkChatLink(url("Hola"), key: key, now: Date(timeIntervalSince1970: 1765000001)), .expired)
+        XCTAssertEqual(WebAddress.checkChatLink(url("Hola", exp: 1765000000 + 7200), key: key, now: now), .expired)        // too far out
+        // The text changed after signing: the signature no longer fits.
+        let changed = URL(string: url("Hola").absoluteString.replacingOccurrences(of: "text=Hola", with: "text=Adios"))!
+        XCTAssertEqual(WebAddress.checkChatLink(changed, key: key, now: now), .badSignature)
     }
 }

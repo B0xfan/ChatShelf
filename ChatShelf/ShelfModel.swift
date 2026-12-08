@@ -305,38 +305,39 @@ final class ShelfModel: ObservableObject {
                 notifier.post(notice, for: account, sound: false, kind: .plain)
             }
         }
-        NotificationCenter.default.post(name: .chatShelfShowWindow, object: byJohn ? pages[id]?.webView : nil)
+        NotificationCenter.default.post(name: .chatShelfShowWindow, object: byJohn ? pages[id]?.webView : nil,
+                                        userInfo: byJohn ? nil : ["noKeyboard": true])
         return failure == nil
     }
 
     /// The only account a chatshelf:// link may open.
     static let linkAccount = "Playa Pages"
 
-    /// A chatshelf://chat link (Playa Pages' admin page on the Mac). Any web page or app can fire one, so it is untrusted:
-    /// only the Playa Pages account, and `confirm` (John's yes to the account, number and full text) comes before anything
-    /// is opened or typed. Then, like a reply from a notification with the same guards, the text goes into the chat with
-    /// that number (with no text it only opens the chat). Never sends. Every link goes in Agent Activity.
-    /// Throws, with nothing opened or typed, for a link it can't read or another account.
+    /// A chatshelf://chat link from Playa Pages' admin page on the Mac (John 2026-12-08: no confirmation box; links are signed
+    /// instead). Any page or app can fire one, so a link that is unsigned, badly signed, expired or for another account is
+    /// ignored without a word, only noted in Agent Activity. A signed one goes straight into the Playa Pages chat with that
+    /// number, like a reply from a notification with the same guards (with no text it only opens the chat). Never sends,
+    /// never the clipboard, and the page doesn't get the keyboard afterwards. Every link goes in Agent Activity.
     @discardableResult
-    func openChatLink(_ url: URL, confirm: (_ account: String, _ phone: String, _ text: String) -> Bool) async throws -> Bool {
-        func log(_ what: String, _ account: String) { logActivity(agent: "Chat Shelf link", what: what, account: account) }
-        guard let link = WebAddress.chatLink(url) else {
-            log("Refused a link it couldn't read", "All accounts")
-            throw AgentError.usage("This Chat Shelf link is not complete: it needs an account and a phone number in digits.")
+    func openChatLink(_ url: URL, now: Date = Date()) async -> Bool {
+        func log(_ what: String, _ account: String = "All accounts") { logActivity(agent: "Chat Shelf link", what: what, account: account) }
+        let check = WebAddress.checkChatLink(url, key: file.loadLinkKey(), now: now)
+        let asked: String, digits: String, raw: String
+        switch check {
+        case let .signed(account, phone, text): (asked, digits, raw) = (account, phone, text)
+        case .unreadable: log("Ignored a link it couldn't read"); return false
+        case .unsigned: log("Ignored an unsigned link"); return false
+        case .badSignature: log("Ignored a link with a wrong signature"); return false
+        case .expired: log("Ignored an expired link"); return false
         }
         let named = accounts.filter { $0.name.caseInsensitiveCompare(Self.linkAccount) == .orderedSame }
-        guard link.account.caseInsensitiveCompare(Self.linkAccount) == .orderedSame, named.count == 1, let account = named.first else {
-            log("Refused a link for \"\(link.account)\"", "All accounts")
-            throw AgentError.notFound(named.count > 1 ? "Chat Shelf has more than one account named \(Self.linkAccount). Nothing was opened."
-                : "Chat Shelf links only open the \(Self.linkAccount) account, and this one asked for \"\(link.account)\". Nothing was opened.")
-        }
-        let phone = DraftQueue.phone("+" + link.phone), text = Self.cleanReply(link.text)   // John approves exactly what is typed
-        guard confirm(account.name, phone, text) else {
-            log("Cancelled a link to \(phone)", account.name)
+        guard asked.caseInsensitiveCompare(Self.linkAccount) == .orderedSame, named.count == 1, let account = named.first else {
+            log(named.count > 1 ? "Ignored a link: more than one account is named \(Self.linkAccount)" : "Ignored a link for \"\(asked)\"")
             return false
         }
+        let phone = DraftQueue.phone("+" + digits), text = Self.cleanReply(raw)
         // A link that opens Chat Shelf gives WhatsApp up to a minute to load.
-        let done = await replyFromNotification(text, chat: "+" + link.phone, in: account.id, waiting: 60, byJohn: false)
+        let done = await replyFromNotification(text, chat: "+" + digits, in: account.id, waiting: 60, byJohn: false)
         log(text.isEmpty ? (done ? "Opened the chat with \(phone) from a link" : "Couldn't open the chat with \(phone) from a link")
             : (done ? "Typed a message into \(phone) from a link, not sent" : "Couldn't type a link's message into \(phone)"), account.name)
         return done

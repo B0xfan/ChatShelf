@@ -27,13 +27,18 @@ as test attachments.
 
 ## chatshelf:// links (Mac)
 
-Playa Pages' admin page on a Mac opens chats with links like
+Playa Pages' admin page on a Mac opens chats with signed links like
 
-    chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hola
+    chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hola&exp=<unix seconds>&sig=<hex>
 
-(2026-12-08, John: "force the WhatsApp buttons to open in Chat Shelf in my business account"). Any page or app can
-fire one, so a link is treated as untrusted: only the Playa Pages account, the phone in digits only, then a
-confirmation showing the account, number and full text (Open is the default button). After that the text goes into
-that chat's message box with the notification Reply's guards (never while John is typing). It is never sent, never
-put on the clipboard, and the page doesn't get the keyboard. With no text it only opens the chat. Every link goes in
-Agent Activity. `scripts/install-mac.sh` unregisters the backed-up app so only the live one answers links.
+(2026-12-07, John: "force the WhatsApp buttons to open in Chat Shelf in my business account"; 2026-12-08 06:21, John:
+"I don't want the safety check", so there is no confirmation box and links are signed instead). `sig` is HMAC-SHA256,
+in lowercase hex, over the lines `chatshelf-link-v1`, account, phone, text and exp joined with "\n", keyed with the key that
+only the Worker's `CHATSHELF_LINK_KEY` secret and Chat Shelf's own folder (`link-key`, owner-only) hold. The Worker's links
+last 15 minutes. Set the key with `printf %s "$KEY" | chatshelf links key set --key - --json` (never printed).
+
+Any page or app can fire a chatshelf:// link, so a link that is unsigned, badly signed, expired, or for an account other
+than Playa Pages is ignored without a word and only noted in Agent Activity. A signed one goes straight into that chat's
+message box with the notification Reply's guards (never while John is typing). It is never sent, never put on the
+clipboard, and the page doesn't get the keyboard. With no text it only opens the chat. Every link goes in Agent Activity.
+`scripts/install-mac.sh` unregisters the backed-up app so only the live one answers links.

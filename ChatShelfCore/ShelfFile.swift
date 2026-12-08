@@ -26,6 +26,19 @@ struct ShelfFile {
         }
     }
 
+    /// The key chatshelf:// links are signed with, shared only with Playa Pages' Worker. Its own file, readable by the owner only.
+    var linkKeyURL: URL { directory.appendingPathComponent("link-key") }
+
+    func loadLinkKey() -> String? {
+        (try? String(contentsOf: linkKeyURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func saveLinkKey(_ key: String) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(key.utf8).write(to: linkKeyURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: linkKeyURL.path)
+    }
+
     func save(_ state: ShelfState) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()

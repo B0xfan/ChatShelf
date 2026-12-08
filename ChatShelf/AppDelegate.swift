@@ -102,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
                 // After a reply from a notification, typing goes to the page, so one Return sends it.
                 // Not while chats are hidden: a stray Return mustn't send into a chat nobody can see.
                 if let page { self?.window.makeFirstResponder(self?.model.chatsHidden == true ? nil : page) }
+                // After a chatshelf:// link nothing has the keyboard, so a stray Return can't send what the link typed.
+                if note.userInfo?["noKeyboard"] != nil { self?.window.makeFirstResponder(nil) }
             }
         }
         application(NSApp, open: waitingLinks)
@@ -116,39 +118,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         }
         linkQueue += urls
         guard !openingLinks else { return }
-        // One after another, also across separate link events, so two confirmations or two typings never overlap.
+        // One after another, also across separate link events, so two typings never overlap.
         openingLinks = true
         Task { @MainActor in
-            while !linkQueue.isEmpty { await openLink(linkQueue.removeFirst()) }
+            while !linkQueue.isEmpty { await model.openChatLink(linkQueue.removeFirst()) }
             openingLinks = false
         }
     }
 
     private var linkQueue: [URL] = []
     private var openingLinks = false
-
-    private func openLink(_ url: URL) async {
-        do {
-            try await model.openChatLink(url) { account, phone, text in
-                showWindow()
-                let alert = NSAlert()
-                alert.messageText = text.isEmpty ? "Open the chat with \(phone) in \(account)?"
-                    : "Put this message in the chat with \(phone) in \(account)?"
-                alert.informativeText = text.isEmpty ? "Nothing is typed." : "\(text)\n\nIt is not sent. You check it and press send yourself."
-                alert.addButton(withTitle: "Open")   // the first button is the default: one press of Return
-                alert.addButton(withTitle: "Cancel")
-                let yes = alert.runModal() == .alertFirstButtonReturn
-                window.makeFirstResponder(nil)   // the page never has the keyboard after a link, so a stray Return sends nothing
-                return yes
-            }
-        } catch {
-            showWindow()
-            let alert = NSAlert()
-            alert.messageText = "Chat Shelf didn't open that chat"
-            alert.informativeText = (error as? AgentError)?.message ?? error.localizedDescription
-            alert.runModal()
-        }
-    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { showWindow() }

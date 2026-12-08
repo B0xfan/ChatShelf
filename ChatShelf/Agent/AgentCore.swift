@@ -15,6 +15,8 @@ struct AgentCommand {
         var required = false
         /// Given more than once, the CLI passes the values on as a JSON list.
         var repeatable = false
+        /// Given as "-", the CLI reads it from standard input, so a key never shows in the list of running processes.
+        var secret = false
         var help: String
     }
 
