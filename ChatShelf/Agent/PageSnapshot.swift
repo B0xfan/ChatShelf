@@ -58,8 +58,8 @@ enum PageSnapshot {
 
     // What must not be in the copy: every text and wording the copy is made from, as it was on the page.
     // Text made only of WhatsApp's own words ("Missed voice call") says nothing about anyone and stays.
-    const secrets = new Set();
-    const add = (s) => { s = (s || "").trim(); if ((s.length >= 6 || (s.length >= 4 && s.includes(" "))) && fakeWords(s) !== s) { secrets.add(s); } };
+    const secrets = new Map();   // text -> where on the page it was read (text, or the wording's name)
+    const add = (s, from = "text") => { s = (s || "").trim(); if ((s.length >= 6 || (s.length >= 4 && s.includes(" "))) && fakeWords(s) !== s && !secrets.has(s)) { secrets.set(s, from); } };
 
     // The row holding the chat list and the open chat side by side, found as the iPhone layout finds it, and the box WhatsApp
     // opens Archived in: the one before the list's that holds something.
@@ -134,10 +134,10 @@ enum PageSnapshot {
       if (name === "href" || name === "xlink:href") { return v.startsWith("#") ? long(v) : null; }
       if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none"), true); }
       // WhatsApp's own test names are lower-case words joined by - or _ ("last-msg-status"); one that carries a chat's name is written over.
-      if (name === "data-testid" && !/^[a-z0-9_-]*$/.test(v)) { add(v); return fakeWords(v); }
+      if (name === "data-testid" && !/^[a-z0-9_-]*$/.test(v)) { add(v, name); return fakeWords(v); }
       if (layout(el, name) || NAMES.has(name)) { return long(v, COLOURS.has(name)); }
       // Anything else may hold a name, a number or a message, so it is written over, WhatsApp's own words kept.
-      add(v);
+      add(v, name);
       return fakeWords(v);
     };
     const walk = async (n) => {
@@ -172,16 +172,19 @@ enum PageSnapshot {
 
     // The check before anything leaves the Mac: no text or wording from the page anywhere in the copy, and, outside WhatsApp's
     // styles and layout numbers, no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111") but 9s.
-    const found = [...secrets].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s)));
+    const found = [...secrets.keys()].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s)));
     const left = found.length;
     // Where a leftover sits (never what it says), so a miss can be fixed without the copy leaving the Mac.
     const styles = (html.match(/<style>[\s\S]*?<\/style>/g) || []).join("");
     const where = [...new Set(found.map((s) => [s, esc(s), escAttr(s)].some((v) => styles.includes(v)) ? "WhatsApp's styles"
       : ((html.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
+    // Its shape only, never its words: read from where, how long, how many words, and whether it looks like a code name.
+    const shapes = found.map((s) => "from " + secrets.get(s) + ", " + s.length + " letters, " + s.split(/\s+/).length + " words"
+      + (/^[a-z0-9_-]+$/.test(s) ? ", code-like" : /^\p{Lu}/u.test(s) ? ", capitalised" : "")).join("; ");
     const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) || DRAWING.has(name) ? "" : a);
     const number = (marks.match(/\p{Nd}+(?:[\s\p{Pd}\u2212.\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
     if (left || number) {
-      return fail("invalid", "the made-up copy still held " + (left ? left + " name or message" + (left === 1 ? "" : "s") : "a number") + " from the page" + (where ? " (in " + where + ")" : "") + ". Nothing was saved.");
+      return fail("invalid", "the made-up copy still held " + (left ? left + " name or message" + (left === 1 ? "" : "s") : "a number") + " from the page" + (where ? " (in " + where + ")" : "") + ". Nothing was saved." + (shapes ? " Shapes: " + shapes : ""));
     }
     if (!sheets) { return fail("invalid", "none of WhatsApp's styles could be read, so the copy would not look like the page. Nothing was saved."); }
     return { html, bytes: html.length, chatOpen: !!main, archived, missingSheets, checked: secrets.size };
