@@ -32,5 +32,9 @@ pgrep -f "Chat Shelf.app/Contents/MacOS/ChatShelf$" >/dev/null && { rm -rf "$NEW
 # Two renames, so an agent that relaunches the app in between never finds a half-copied bundle.
 mv "$LIVE" "$BACKUP"
 mv "$NEW" "$LIVE" || { mv "$BACKUP" "$LIVE"; echo "swap failed; the old app is back"; exit 1; }
+# Only the live app answers chatshelf:// links, never a backup (which would quit at once, as a second copy).
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$LSREG" -u "$BACKUP" 2>/dev/null || true
+"$LSREG" -f "$LIVE"
 open "$LIVE"
 echo "installed; old app kept at $BACKUP"

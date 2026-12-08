@@ -41,11 +41,15 @@ final class AccountLookTests: XCTestCase {
         XCTAssertEqual(link?.account, "Playa Pages")
         XCTAssertEqual(link?.phone, "50687349268")
         XCTAssertEqual(link?.text, "Hola\nHi & bye")
+        let form = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa+Pages&phone=50687349268&text=Hola+Leo%2B1")!)
+        XCTAssertEqual(form?.account, "Playa Pages")
+        XCTAssertEqual(form?.text, "Hola Leo+1")
+        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20")!)?.text, "")
+        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268")!)?.text, "")
         for bad in ["chatshelf://chat?account=Playa%20Pages&phone=%2B50687349268&text=Hi",   // + is not a digit
                     "chatshelf://chat?account=Playa%20Pages&phone=506%208734%209268&text=Hi", // nor a space
                     "chatshelf://chat?account=Playa%20Pages&phone=123&text=Hi",               // too short
                     "chatshelf://chat?phone=50687349268&text=Hi",                             // no account
-                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20",      // no text
                     "chatshelf://send?account=Playa%20Pages&phone=50687349268&text=Hi",
                     "https://chat?account=Playa%20Pages&phone=50687349268&text=Hi"] {
             XCTAssertNil(WebAddress.chatLink(URL(string: bad)!), bad)

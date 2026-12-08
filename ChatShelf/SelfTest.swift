@@ -710,23 +710,52 @@ enum SelfTest {
         let lateBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a reply from a notification waits for a page that is still loading", lateTyped && lateBox == "Later", "\(lateTyped) \(lateBox ?? "nil")")
 
-        // A chatshelf:// link from Playa Pages' admin page: shows the named account, starts the chat by number, types, never sends.
+        // A chatshelf:// link from Playa Pages' admin page: only that account, only after John's yes, starts the chat by number,
+        // types, never sends, never the clipboard or the keyboard, and goes in Agent Activity. The test account is renamed for it.
+        let realName = model.accounts[1].name
+        try? model.rename(id, to: ShelfModel.linkAccount)
         _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
         model.select(model.accounts[0].id)
-        let name = model.accounts[1].name.uppercased().addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        let linked = try? await model.openChatLink(URL(string: "chatshelf://chat?account=\(name)&phone=50687349268&text=Hola%0AHi%20%2B%20bye")!)
+        let link = "chatshelf://chat?account=PLAYA%20PAGES&phone=50687349268&text=Hola%0AHi%20%2B%20bye"
+        let cancelled = try? await model.openChatLink(URL(string: link)!) { _, _, _ in false }
+        let cancelBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
+        report.check("a chatshelf:// link John cancels opens and types nothing", cancelled == false && cancelBox == ""
+                     && model.state.book.selectedID == model.accounts[0].id && model.activity.first?.what == "Cancelled a link to +506 8734 9268",
+                     "\(String(describing: cancelled)) \(cancelBox ?? "nil")")
+        var asked = ("", "", "")
+        let linked = try? await model.openChatLink(URL(string: link)!) { account, phone, text in asked = (account, phone, text); return true }
         let linkBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
         let sentAfter = (try? await webView?.evaluateJavaScript("chatShelfTest.sent.length")) as? Int
-        report.check("a chatshelf:// link shows its account, opens the chat by number and types the text, nothing sent",
-                     linked == true && linkBox == "Hola\nHi + bye" && model.state.book.selectedID == id && sentAfter == 0,
-                     "\(String(describing: linked)) \(linkBox ?? "nil") sent \(String(describing: sentAfter))")
-        var unknown = "", partial = ""
-        do { try await model.openChatLink(URL(string: "chatshelf://chat?account=Nobody&phone=50687349268&text=Hi")!) } catch { unknown = (error as? AgentError)?.message ?? "" }
-        do { try await model.openChatLink(URL(string: "chatshelf://chat?account=\(name)&phone=%2B50687349268&text=Hi")!) } catch { partial = (error as? AgentError)?.message ?? "" }
+        report.check("a chatshelf:// link asks John with the account, number and full text, then shows the account, opens the chat by number and types it, nothing sent",
+                     linked == true && asked == (ShelfModel.linkAccount, "+506 8734 9268", "Hola\nHi + bye") && linkBox == "Hola\nHi + bye"
+                     && model.state.book.selectedID == id && sentAfter == 0 && model.activity.first?.agent == "Chat Shelf link"
+                     && model.activity.first?.what == "Typed a message into +506 8734 9268 from a link, not sent",
+                     "\(String(describing: linked)) \(asked) \(linkBox ?? "nil") sent \(String(describing: sentAfter))")
+        var other = "", partial = "", askedAgain = false
+        let otherName = model.accounts[0].name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        do { try await model.openChatLink(URL(string: "chatshelf://chat?account=\(otherName)&phone=50687349268&text=Hi")!) { _, _, _ in askedAgain = true; return true } }
+        catch { other = (error as? AgentError)?.message ?? "" }
+        do { try await model.openChatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=%2B50687349268&text=Hi")!) { _, _, _ in askedAgain = true; return true } }
+        catch { partial = (error as? AgentError)?.message ?? "" }
         let untouched = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
-        report.check("a chatshelf:// link with an unknown account or a number that is not just digits is refused, nothing typed",
-                     unknown.contains("no account named") && partial.contains("not complete") && untouched == "Hola\nHi + bye", "\(unknown) \(partial)")
+        report.check("a chatshelf:// link for another account or a number that is not just digits is refused without asking, nothing typed",
+                     other.contains("only open the Playa Pages account") && partial.contains("not complete") && !askedAgain
+                     && untouched == "Hola\nHi + bye" && model.activity.first?.what == "Refused a link it couldn't read", "\(other) \(partial)")
+        // A link whose text can't be typed (the box has text) never goes on the clipboard.
+        let postedBefore = model.notifier.posted.count
+        _ = try? await model.openChatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Other")!) { _, _, _ in true }
+        report.check("a chatshelf:// link that can't type says so without the clipboard", model.notifier.posted.count == postedBefore + 1
+                     && model.notifier.posted.last?.notice.body == "The message box already has text.", "\(model.notifier.posted.last?.notice.body ?? "")")
         _ = try? await webView?.evaluateJavaScript("document.querySelector('#main footer [contenteditable]').textContent = ''; 0")
+        model.select(model.accounts[0].id)
+        let onlyOpened = try? await model.openChatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50688882222")!) { _, _, _ in true }
+        var openNow: String?
+        if let webView { openNow = (try? await ChatReader.run("list", on: webView))?["open"] as? String }
+        let emptyBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
+        report.check("a chatshelf:// link with no text only opens the chat in its account, nothing typed",
+                     onlyOpened == true && openNow == "+50688882222" && emptyBox == "" && model.state.book.selectedID == id,
+                     "\(String(describing: onlyOpened)) \(openNow ?? "nil") \(emptyBox ?? "nil")")
+        try? model.rename(id, to: realName)
     }
 
     /// Agent Activity keeps 7 days, newest first, in the test run's own folder.

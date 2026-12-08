@@ -262,8 +262,9 @@ final class ShelfModel: ObservableObject {
     }
 
     /// Reply typed in a notification: into that chat's box, then the window comes forward there so one Return sends it.
+    /// `byJohn` false (a chatshelf:// link): the text never goes on the clipboard and the page doesn't get the keyboard.
     @discardableResult
-    func replyFromNotification(_ text: String, chat: String, in id: UUID, waiting seconds: Int = 20) async -> Bool {
+    func replyFromNotification(_ text: String, chat: String, in id: UUID, waiting seconds: Int = 20, byJohn: Bool = true) async -> Bool {
         guard let account = state.book.account(id) else { return false }
         select(id)
         var failure: Error?
@@ -272,7 +273,11 @@ final class ShelfModel: ObservableObject {
         for attempt in 0..<seconds {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             failure = await AgentRouter.oneAtATime { () async -> Error? in
-                do { _ = try await self.typeReply(text, chat: chat, in: account) } catch { return error }
+                do {
+                    // No text (a chatshelf:// link that only opens the chat): open it, as when John clicks it.
+                    if text.isEmpty { _ = try await ChatReader.inChat("read", on: self.page(for: account), chat: chat, limit: 1) }
+                    else { _ = try await self.typeReply(text, chat: chat, in: account) }
+                } catch { return error }
                 return nil
             }
             guard (failure as? AgentError)?.code == "not_ready" else { break }
@@ -283,35 +288,56 @@ final class ShelfModel: ObservableObject {
                                                    "body": "Check the chat before you send anything else.", "tag": "reply-failed"]) {
                 notifier.post(notice, for: account, sound: false, kind: .plain)
             }
+        } else if failure != nil, text.isEmpty {
+            if let notice = WebNotification(body: ["title": "Chat Shelf couldn't open the chat with \(chat)",
+                                                   "body": (failure as? AgentError)?.message ?? "", "tag": "reply-failed"]) {
+                notifier.post(notice, for: account, sound: false, kind: .plain)
+            }
         } else if let failure {
-            // Never lose what was typed: it goes on the clipboard (not in test runs), and a notice says why.
-            if mode == .real {
+            // Never lose what John typed: it goes on the clipboard (not in test runs), and a notice says why.
+            if mode == .real, byJohn {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
             }
             let reason = (failure as? AgentError)?.code == "busy" ? "The message box already has text." : "Chat Shelf couldn't find that chat's message box."
             if let notice = WebNotification(body: ["title": "Your reply wasn't typed into \(chat)",
-                                                   "body": "\(reason) Your reply is on the clipboard.", "tag": "reply-failed"]) {
+                                                   "body": byJohn ? "\(reason) Your reply is on the clipboard." : reason, "tag": "reply-failed"]) {
                 notifier.post(notice, for: account, sound: false, kind: .plain)
             }
         }
-        NotificationCenter.default.post(name: .chatShelfShowWindow, object: pages[id]?.webView)
+        NotificationCenter.default.post(name: .chatShelfShowWindow, object: byJohn ? pages[id]?.webView : nil)
         return failure == nil
     }
 
-    /// A chatshelf://chat link (Playa Pages' admin page on the Mac): shows the account and types the text into the chat
-    /// with that number, like a reply from a notification, with the same guards. Never sends.
-    /// Throws, with nothing opened or typed, for a link it can't read or an account it doesn't have.
+    /// The only account a chatshelf:// link may open.
+    static let linkAccount = "Playa Pages"
+
+    /// A chatshelf://chat link (Playa Pages' admin page on the Mac). Any web page or app can fire one, so it is untrusted:
+    /// only the Playa Pages account, and `confirm` (John's yes to the account, number and full text) comes before anything
+    /// is opened or typed. Then, like a reply from a notification with the same guards, the text goes into the chat with
+    /// that number (with no text it only opens the chat). Never sends. Every link goes in Agent Activity.
+    /// Throws, with nothing opened or typed, for a link it can't read or another account.
     @discardableResult
-    func openChatLink(_ url: URL) async throws -> Bool {
+    func openChatLink(_ url: URL, confirm: (_ account: String, _ phone: String, _ text: String) -> Bool) async throws -> Bool {
+        func log(_ what: String, _ account: String) { logActivity(agent: "Chat Shelf link", what: what, account: account) }
         guard let link = WebAddress.chatLink(url) else {
-            throw AgentError.usage("This Chat Shelf link is not complete: it needs an account, a phone number in digits and a message.")
+            log("Refused a link it couldn't read", "All accounts")
+            throw AgentError.usage("This Chat Shelf link is not complete: it needs an account and a phone number in digits.")
         }
-        guard let account = accounts.first(where: { $0.name.caseInsensitiveCompare(link.account) == .orderedSame }) else {
-            throw AgentError.notFound("Chat Shelf has no account named \"\(link.account)\".")
+        let named = accounts.filter { $0.name.caseInsensitiveCompare(Self.linkAccount) == .orderedSame }
+        guard link.account.caseInsensitiveCompare(Self.linkAccount) == .orderedSame, named.count == 1, let account = named.first else {
+            log("Refused a link for \"\(link.account)\"", "All accounts")
+            throw AgentError.notFound(named.count > 1 ? "Chat Shelf has more than one account named \(Self.linkAccount). Nothing was opened."
+                : "Chat Shelf links only open the \(Self.linkAccount) account, and this one asked for \"\(link.account)\". Nothing was opened.")
         }
+        let phone = DraftQueue.phone("+" + link.phone)
+        guard confirm(account.name, phone, link.text) else {
+            log("Cancelled a link to \(phone)", account.name)
+            return false
+        }
+        log(link.text.isEmpty ? "Opened the chat with \(phone) from a link" : "Typed a message into \(phone) from a link, not sent", account.name)
         // A link that opens Chat Shelf gives WhatsApp up to a minute to load.
-        return await replyFromNotification(link.text, chat: "+" + link.phone, in: account.id, waiting: 60)
+        return await replyFromNotification(link.text, chat: "+" + link.phone, in: account.id, waiting: 60, byJohn: false)
     }
 
     // MARK: Agents waiting for a message

@@ -60,6 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         if let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             // Only a copy with a window counts: a running self-test or unit-test copy has none.
             .first(where: { $0 != me && $0.activationPolicy == .regular }) {
+            if !waitingLinks.isEmpty, let app = other.bundleURL {   // a link that started this copy goes to the running one
+                NSWorkspace.shared.open(waitingLinks, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            }
             other.activate()
             exit(0)
         }
@@ -109,9 +112,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             if !RunMode.isUnitTestHost { waitingLinks += urls }
             return
         }
-        for url in urls {
-            Task { @MainActor in
-                do { try await model.openChatLink(url) } catch {
+        // One after another, so two links never switch accounts under each other.
+        Task { @MainActor in
+            for url in urls {
+                do {
+                    try await model.openChatLink(url) { account, phone, text in
+                        showWindow()
+                        let alert = NSAlert()
+                        alert.messageText = text.isEmpty ? "Open the chat with \(phone) in \(account)?"
+                            : "Put this message in the chat with \(phone) in \(account)?"
+                        alert.informativeText = text.isEmpty ? "Nothing is typed." : "\(text)\n\nIt is not sent. You check it and press send yourself."
+                        alert.addButton(withTitle: "Open")   // the first button is the default: one press of Return
+                        alert.addButton(withTitle: "Cancel")
+                        let yes = alert.runModal() == .alertFirstButtonReturn
+                        window.makeFirstResponder(nil)   // the page never has the keyboard after a link, so a stray Return sends nothing
+                        return yes
+                    }
+                } catch {
                     showWindow()
                     let alert = NSAlert()
                     alert.messageText = "Chat Shelf didn't open that chat"
