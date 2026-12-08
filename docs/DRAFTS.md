@@ -78,3 +78,8 @@ its English and "Links in this reply" (new, or already sent at a time). "What th
 ## Not built
 - iPhone version (Mac only), Send All.
 - English for a message that arrives after the draft: the red strip asks John to read it in the chat.
+
+## Installed 2026-12-07 (run 47977323657)
+- Old app kept at ~/Backups/ChatShelf/Chat Shelf-20261207-212314.app.
+- Live checks, read-only: `chats list` on Playa Pages shows lastFromMe true on the five chats whose last line is John's and false on the others; lastTime matches the list. `chats read` shows John's messages as fromMe true (earlier build, full chat) and a voice note as "[voice note 0:19]". A Spanish reply was refused without --english; one test draft was made and removed with `drafts discard`, and the message box was left empty.
+- Live WhatsApp message ids carry no chat address, so `chats read` returns number, jid and isGroup as null. A draft's number then comes from a chat name that is a bare number; Send refuses when it can't confirm the number.
