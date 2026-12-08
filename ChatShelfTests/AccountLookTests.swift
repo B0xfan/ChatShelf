@@ -46,7 +46,7 @@ final class AccountLookTests: XCTestCase {
         let form = WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa+Pages&phone=50687349268&text=Hola+Leo%2B1&exp=5&sig=ab")!)
         XCTAssertEqual(form?.account, "Playa Pages")
         XCTAssertEqual(form?.text, "Hola Leo+1")
-        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20&exp=5&sig=ab")!)?.text, "")
+        XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=%20&exp=5&sig=ab")!)?.text, " ")  // as signed
         XCTAssertEqual(WebAddress.chatLink(URL(string: "chatshelf://chat?account=Playa%20Pages&phone=50687349268&exp=5&sig=ab")!)?.text, "")
         for bad in ["chatshelf://chat?account=Playa%20Pages&phone=%2B50687349268&text=Hi&exp=5&sig=ab",   // + is not a digit
                     "chatshelf://chat?account=Playa%20Pages&phone=506%208734%209268&text=Hi&exp=5&sig=ab", // nor a space

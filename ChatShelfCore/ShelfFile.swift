@@ -37,8 +37,11 @@ struct ShelfFile {
 
     func saveLinkKey(_ key: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(key.utf8).write(to: linkKeyURL, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: linkKeyURL.path)
+        forgetLinkKey()
+        // Owner-only from the moment it exists, never readable by others even for an instant.
+        guard FileManager.default.createFile(atPath: linkKeyURL.path, contents: Data(key.utf8), attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     func save(_ state: ShelfState) throws {

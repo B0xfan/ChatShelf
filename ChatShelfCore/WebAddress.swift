@@ -20,7 +20,7 @@ enum WebAddress {
     }
 
     /// A link from Playa Pages' admin page, chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=Hola&exp=…&sig=…:
-    /// the account's name, the number (ASCII digits only, country code first), the text for the message box ("" for none),
+    /// the account's name, the number (ASCII digits only, country code first), the text for the message box as sent ("" for none),
     /// the expiry (Unix seconds) and the signature. Nil for anything else.
     static func chatLink(_ url: URL) -> (account: String, phone: String, text: String, exp: Int, sig: String)? {
         guard url.scheme?.lowercased() == "chatshelf", url.host?.lowercased() == "chat",
@@ -30,9 +30,9 @@ enum WebAddress {
         func value(_ name: String) -> String? {
             (items.first { $0.name == name }?.value ?? "").replacingOccurrences(of: "+", with: " ").removingPercentEncoding
         }
-        guard let account = value("account"), let phone = value("phone"), let raw = value("text"),
+        // The text stays exactly as sent, so the signature is checked over what the Worker signed.
+        guard let account = value("account"), let phone = value("phone"), let text = value("text"),
               let exp = value("exp").flatMap({ Int($0) }), let sig = value("sig") else { return nil }
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : raw  // no text: only open the chat
         guard !account.isEmpty, text.count <= 2000,
               phone.allSatisfy({ $0.isASCII && $0.isNumber }), let digits = phoneDigits("+" + phone) else { return nil }
         return (account, digits, text, exp, sig)

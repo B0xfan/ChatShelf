@@ -121,7 +121,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         // One after another, also across separate link events, so two typings never overlap.
         openingLinks = true
         Task { @MainActor in
-            while !linkQueue.isEmpty { await model.openChatLink(linkQueue.removeFirst()) }
+            while !linkQueue.isEmpty {
+                window.makeFirstResponder(nil)   // before typing too: the page never has the keyboard while a link types
+                await model.openChatLink(linkQueue.removeFirst())
+            }
             openingLinks = false
         }
     }
