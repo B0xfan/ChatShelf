@@ -180,7 +180,10 @@ enum PageSnapshot {
       : ((html.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
     // Its shape only, never its words: read from where, how long, how many words, and whether it looks like a code name.
     const shapes = found.map((s) => "from " + secrets.get(s) + ", " + s.length + " letters, " + s.split(/\s+/).length + " words"
-      + (/^[a-z0-9_-]+$/.test(s) ? ", code-like" : /^\p{Lu}/u.test(s) ? ", capitalised" : "")).join("; ");
+      + (/^[a-z0-9_-]+$/.test(s) ? ", code-like" : /^\p{Lu}/u.test(s) ? ", capitalised" : "")
+      // What is around it in the copy, with every leftover blanked: the copy's own text is made up, so this shows only structure.
+      + ", around it: " + [s, esc(s), escAttr(s)].map((v) => html.indexOf(v)).filter((i) => i >= 0).slice(0, 1)
+        .map((i) => found.reduce((t, f) => t.split(f).join("▮"), html.slice(Math.max(0, i - 140), i + s.length + 60)).replace(/\s+/g, " "))[0]).join("; ");
     const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) || DRAWING.has(name) ? "" : a);
     const number = (marks.match(/\p{Nd}+(?:[\s\p{Pd}\u2212.\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
     if (left || number) {
