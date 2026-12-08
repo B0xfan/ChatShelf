@@ -142,10 +142,11 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "document.getElementById('pane-side').insertAdjacentHTML('afterbegin', '<div role=button id=cs-archived onclick=\\'this.dataset.done=1\\'>Archived</div>')")
         await tap("#cs-archived")
         check("a button in the chat list, like Archived, opens with one tap", await page("(() => { const a = document.getElementById('cs-archived'); const done = !!a && a.dataset.done === '1'; a && a.remove(); return done })()"))
-        // Measured on John's phone: Archived opens in a box before the list's in WhatsApp's row, 64 in from the left and 45% wide.
-        await js(model.pages[shop.id], "document.getElementById('pane-side').insertAdjacentHTML('beforebegin', '<div id=cs-drawer><div style=\\'margin-left:64px;max-width:45%\\'>Archived</div></div>')")
+        // Measured on John's phone: Archived opens in a box before the list's in WhatsApp's row, 64 in from the left and 45% wide,
+        // and (his 2026-12-08 screenshot) a box deeper inside held its list to half the screen.
+        await js(model.pages[shop.id], "document.getElementById('pane-side').insertAdjacentHTML('beforebegin', '<div id=cs-drawer><div style=\\'margin-left:64px;max-width:45%\\'><div style=\\'display:flex\\'><div id=cs-arch-list style=\\'width:50%\\'>Archived</div><div style=\\'width:50%\\'>x</div></div></div></div>')")
         check("a drawer WhatsApp opens over the list, like Archived, shows full screen",
-              await pageBecomes("(() => { const d = document.getElementById('cs-drawer'), r = d.firstChild.getBoundingClientRect(); return d.hasAttribute('data-cs-pane') && !document.querySelector('[data-cs-leave]') && getComputedStyle(d.firstChild).visibility === 'visible' && r.left < 1 && r.width >= innerWidth - 1 })()"))
+              await pageBecomes("(() => { const d = document.getElementById('cs-drawer'), r = document.getElementById('cs-arch-list').getBoundingClientRect(); return d.hasAttribute('data-cs-pane') && !document.querySelector('[data-cs-leave]') && getComputedStyle(d.firstChild).visibility === 'visible' && r.left < 1 && r.width >= innerWidth - 1 })()"))
         await js(model.pages[shop.id], "document.getElementById('cs-drawer').firstChild.textContent = ''")
         check("closing the drawer brings back the chat list", await pageBecomes("document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('cs-drawer').hasAttribute('data-cs-off')"))
         await js(model.pages[shop.id], "document.getElementById('cs-drawer').remove()")

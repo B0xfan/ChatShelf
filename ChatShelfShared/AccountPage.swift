@@ -351,7 +351,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-pane][data-cs-leave=under] { z-index: 0 !important; }
         html.cs-one [data-cs-pane][data-cs-leave=over] { z-index: 2 !important; }
         /* At computer width the drawer sits right of WhatsApp's icon strip (64 in) and at most 45% wide. */
-        html.cs-one [data-cs-drawer] > div { margin-left: 0 !important; width: 100% !important; max-width: none !important; flex: 1 1 auto !important; }
+        html.cs-one [data-cs-drawer] [data-cs-fill] { margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; max-width: none !important; min-width: 0 !important; }
+        html.cs-one [data-cs-drawer] [data-cs-fill=row] { flex: 0 0 100% !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
@@ -452,6 +453,16 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.classList.toggle('cs-panel', !!panel);
         // An open drawer shows full screen.
         const drawer = !chat && drawerOf();
+        // John's 2026-12-08 screenshot: Archived still drew half wide, held narrow by boxes deeper inside. Each box on the way
+        // down to the list (the biggest one at each level) is stretched to the full width.
+        for (let n = drawer, depth = 0; n && depth < 15; depth++) {
+          const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+          n = [...n.children].reduce((a, b) => (!a || area(b) > area(a) ? b : a), null);
+          if (!n || !area(n)) break;
+          const fill = getComputedStyle(n.parentElement).display.includes('flex') && getComputedStyle(n.parentElement).flexDirection.startsWith('row') ? 'row' : '';
+          if (n.getAttribute('data-cs-fill') !== fill) n.setAttribute('data-cs-fill', fill);
+          if (n.matches('[role=grid], [role=list], [role=listbox]')) break;
+        }
         const keep = panel || chat || drawer || list;
         if (keep !== shown) slide(keep);
         // Marks are only written when missing: WhatsApp's page changes many times a second.
@@ -527,6 +538,11 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         moves = [top.animate({ translate: ahead ? ['100% 0', '0 0'] : ['0 0', '100% 0'] }, timing),
                  low.animate({ translate: ahead ? ['0 0', '-30% 0'] : ['-30% 0', '0 0'] }, timing)];
         if (ahead && to === paneOf(document.getElementById('main'))) moves.push(back.animate({ opacity: [0, 1] }, timing));
+        // John: still choppy. The slide waited for nothing, so its first frames were lost while the next screen was first drawn.
+        // Held at its first frame until that screen has been drawn once (two frames), then played.
+        const these = moves;
+        these.forEach(a => a.pause());
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (moves === these) these.forEach(a => a.playState === 'paused' && a.play()); }));
         moves[0].onfinish = () => {
           const done = moves;
           moves = [];
@@ -573,7 +589,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
               (item || menu).click();   // no Close chat: shut the menu again
             }, 250);
           }, 300);
-        }, moves.length ? slideMs : 0);
+        }, moves.length ? slideMs + 50 : 0);   // + the two frames the slide waits before it starts
       };
       const tick = () => {
         queued = false;
