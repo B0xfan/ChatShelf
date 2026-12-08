@@ -283,10 +283,13 @@ extension PhoneSelfTest {
         model.select(account.id)
         func page(_ script: String) async -> Any? { try? await model.pages[account.id]?.webView.evaluateJavaScript(script) }
         // The big copy takes a while to draw; the layout is ready once the two columns are found.
+        var columns = false
         for _ in 0..<150 {
-            if await page("!!document.querySelector('[data-cs-row]')") as? Bool == true { break }
+            columns = await page("!!document.querySelector('[data-cs-row]')") as? Bool == true
+            if columns { break }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
+        guard columns else { print("REALPAGE no columns: the iPhone layout did not find the chat list and chat in the copy"); exit(1) }
         // Stands in for WhatsApp's scripts: the open chat is taken out (the list) or put back (a chat), and Archived's box emptied or filled.
         // WhatsApp's colours follow the phone's look on its own page; the copy keeps the Mac's, so the look is set here.
         _ = await page("""
@@ -298,7 +301,7 @@ extension PhoneSelfTest {
             if (drawer) drawer.innerHTML = screen === 'archived' ? inside : '';
             // Leaving a chat is Chat Shelf's Back button, which slides the chat away before WhatsApp closes it.
             const back = document.getElementById('cs-back');
-            if (main && screen === 'chat') { if (!main.isConnected) home.insertBefore(main, next); }
+            if (main && screen === 'chat') { if (!main.isConnected) home.insertBefore(main, next && next.parentNode === home ? next : null); }
             else if (main && document.documentElement.classList.contains('cs-chat') && back) { back.click(); setTimeout(() => main.remove(), 700); }
             else if (main) main.remove();
             return true;

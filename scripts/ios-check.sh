@@ -59,7 +59,7 @@ if [ -f "$PAGE" ]; then
     perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --console --terminate-running-process "$UDID" $BID --shots real-slides > "$OUT/slides-$mode.txt" 2>&1 || true
     kill -INT $REC; wait $REC
     grep REALPAGE "$OUT/slides-$mode.txt" || tail -20 "$OUT/slides-$mode.txt"
-    grep -q "REALPAGE slide to list" "$OUT/slides-$mode.txt" || rc=1
+    grep -q 'REALPAGE slide to list: {' "$OUT/slides-$mode.txt" || rc=1
   done
 else
   echo "real-page check: TestPages/whatsapp-page.html is missing"; rc=1

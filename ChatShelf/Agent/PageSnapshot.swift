@@ -37,7 +37,11 @@ enum PageSnapshot {
     const words = new Set([...labels].flatMap((l) => l.split(" ")).concat(["call", "video", "voice", "chat", "details", "open", "new", "missed",
       "ended", "emoji", "emojis", "gifs", "stickers", "camera", "contact", "poll", "event", "mute", "pin", "delete", "mark", "as", "and", "or", "the",
       "a", "an", "of", "to", "with", "for", "in", "on", "is", "info", "more", "options", "button", "message", "messages", "list", "filter", "reply",
-      "true", "false", "none", "auto"]));
+      "true", "false", "none", "auto",
+      // The Spanish words of the same buttons, which the iPhone layout also looks for ("Nuevo chat", "Llamada de voz").
+      "nuevo", "nueva", "llamada", "llamadas", "videollamada", "voz", "de", "del", "la", "el", "los", "las", "y", "o", "con", "en", "a", "más",
+      "opciones", "menú", "atrás", "volver", "cerrar", "adjuntar", "enviar", "mensaje", "mensajes", "perfil", "ajustes", "estado", "estados",
+      "comunidades", "canales", "información", "contacto", "grupo", "silenciar", "fijar", "eliminar", "marcar", "como", "leído", "leídos", "no"]));
     const lorem = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua".split(" ");
     const fakeWord = (w) => {
       let s = "";
@@ -48,7 +52,7 @@ enum PageSnapshot {
     // Every digit in words becomes 9, in any script and however it is grouped: times, counts, dates and phone numbers alike.
     const digits = (s) => s.replace(/\p{N}/gu, "9");
     // Sizes, positions and icon shapes need their numbers; no layout number is five digits long.
-    const long = (s) => s.replace(/\p{Nd}{5,}/gu, (d) => "9".repeat(d.length));
+    const long = (s) => s.replace(/#[0-9a-f]{3,8}\b|\p{Nd}{5,}/giu, (d) => d[0] === "#" ? d : "9".repeat(d.length));   // colours stay
     const fakeText = (s) => labels.has(s.trim().toLowerCase()) ? s : digits(s).replace(/\p{L}+/gu, fakeWord);
     const fakeWords = (s) => labels.has(s.trim().toLowerCase()) ? s : digits(s).replace(/\p{L}+/gu, (w) => words.has(w.toLowerCase()) ? w : fakeWord(w));
 
@@ -81,11 +85,13 @@ enum PageSnapshot {
 
     // Archived is opened for the copy and closed again, as WhatsApp's own back arrow does. Not a chat whose last message reads "Archived" (titled).
     const leaf = Array.from((row ? paneOf(side) : side.parentElement).querySelectorAll("*")).find((el) => !el.children.length && !el.closest("span[title]") && /^(archived|archivados?)$/i.test(el.textContent.trim()));
-    let archived = row ? "none" : "no columns found", open = null;
-    if (leaf && row && !drawer()) {
+    let archived = row ? "none" : "no columns found", open = drawer(), opened = false;
+    if (open) { archived = "already open"; }   // marked for the copy, and left open as John had it
+    else if (leaf && row) {
       press(leaf.closest('button, [role=button], [role=listitem], [role=row]') || leaf);
       archived = await until(() => drawer(), 3000) ? "open" : "did not open";
       open = drawer();
+      opened = !!open;
       if (open) { await sleep(800); }
     }
 
@@ -107,18 +113,22 @@ enum PageSnapshot {
     // Kept but for long numbers, and left out of the last check: sizes, positions, icon shapes and WhatsApp's style classes.
     const LAYOUT = new Set(["class", "style", "src", "d", "viewBox", "points", "transform", "width", "height", "x", "y", "x1", "x2", "y1", "y2",
       "cx", "cy", "r", "rx", "ry", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "offset", "tabindex",
+      "stop-color", "gradientUnits", "gradientTransform", "patternUnits", "patternTransform", "clipPathUnits", "maskUnits", "stroke-miterlimit",
+      "stroke-dasharray", "stroke-dashoffset", "font-size", "font-weight", "text-anchor", "dominant-baseline", "color", "fx", "fy", "fr", "dx",
+      "dy", "stdDeviation", "in", "in2", "result", "mode", "values", "enable-background", "color-interpolation-filters",
       "aria-rowindex", "aria-colindex", "aria-rowcount", "aria-colcount", "aria-level", "aria-setsize", "aria-posinset", "colspan", "rowspan"]);
     // Kept but for long numbers: the names WhatsApp's page and styles find things by.
     const NAMES = new Set(["id", "role", "type", "dir", "lang", "name", "rel", "charset", "xmlns", "version", "data-icon", "data-testid", "data-tab",
       "contenteditable", "spellcheck", "draggable", "focusable", "fill", "stroke", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule",
       "clip-path", "mask", "filter", "preserveAspectRatio", "xml:space", "aria-hidden", "aria-selected", "aria-expanded", "aria-checked",
       "aria-disabled", "aria-haspopup", "aria-pressed", "aria-live", "aria-modal", "aria-autocomplete", "aria-multiline", "aria-current",
-      "aria-labelledby", "aria-describedby", "aria-controls", "aria-owns"]);
+      "aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-errormessage", "aria-details",
+      "for", "list", "form", "headers"]);
     const attr = (el, name, v) => {
       if (/^on/i.test(name) || name === "srcset" || name === "poster") { return null; }
       if (name === "src") { return el.localName === "img" ? (v.startsWith("data:image/svg") ? v : GREY) : null; }
       if (name === "href" || name === "xlink:href") { return v.startsWith("#") ? long(v) : null; }
-      if (name === "style") { return long(v.replace(/url\([^)]*\)/g, "none")); }
+      if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none")); }
       if (LAYOUT.has(name) || NAMES.has(name)) { return long(v); }
       // Anything else may hold a name, a number or a message, so it is written over, WhatsApp's own words kept.
       add(v);
@@ -147,18 +157,18 @@ enum PageSnapshot {
     let html = "<!DOCTYPE html>" + await walk(document.documentElement);
     for (const s of document.adoptedStyleSheets || []) { const text = await sheet(s); html = html.replace("</head>", () => "<style>" + text + "</style></head>"); }
 
-    if (open) {
-      const back = open.querySelector('[data-icon*="back"], [aria-label="Back"], [aria-label="Atrás"]');
+    if (opened) {
+      const back = open.querySelector('[data-icon*="back"], [data-icon*="arrow-left"], [aria-label="Back"], [aria-label="Atrás"], [aria-label="Volver"]');
       if (back) { press(back.closest("button, [role=button]") || back); }
       // Never Escape: in WhatsApp it also closes the chat John has open.
       if (!await until(() => !drawer(), 2000)) { archived = "left open"; }
     }
 
-    // The check before anything leaves the Mac, over all but WhatsApp's styles and layout numbers: no text or wording from the
-    // page, and no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111"), unless it is all 9s.
+    // The check before anything leaves the Mac: no text or wording from the page anywhere in the copy, and, outside WhatsApp's
+    // styles and layout numbers, no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111") but 9s.
+    const left = [...secrets].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s))).length;
     const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) ? "" : a);
-    const left = [...secrets].filter((s) => marks.includes(s) || marks.includes(esc(s)) || marks.includes(escAttr(s))).length;
-    const number = (marks.match(/\p{Nd}+(?:[\s.\-\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
+    const number = (marks.match(/\p{Nd}+(?:[\s\p{Pd}\u2212.\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
     if (left || number) {
       return fail("invalid", "the made-up copy still held " + (left ? left + " name or message" + (left === 1 ? "" : "s") : "a number") + " from the page. Nothing was saved.");
     }

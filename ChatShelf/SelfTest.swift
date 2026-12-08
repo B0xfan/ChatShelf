@@ -429,7 +429,7 @@ enum SelfTest {
         report.check("chats snapshot copies the page with every name, message, number and link made up",
                      copy.contains("id=\"pane-side\"") && copy.contains("<style>") && !copy.contains("<script") && snapshot["chatOpen"] as? Bool == true
                      && ["Leo Surf", "board ready", "pick it up", "Thanks for the wax", "50688881111", "playapages", "0123456789abcdef",
-                         "8888", "1111", "\u{0668}\u{0668}"].allSatisfy { !copy.contains($0) }
+                         "8888-1111", "8888 1111", "\u{0668}\u{0668}"].allSatisfy { !copy.contains($0) }
                      && (snapshot["checked"] as? Int ?? 0) >= 4, "\(snapped["error"] ?? "") \(snapshot["archived"] ?? "") \(snapshot["checked"] ?? "") \(copy.prefix(300))")
         _ = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.mislabel()")
         let mislabelled = await ask("chats read", ["account": account, "chat": "Ana"])
