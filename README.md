@@ -35,7 +35,11 @@ Playa Pages' admin page on a Mac opens chats with signed links like
 "I don't want the safety check", so there is no confirmation box and links are signed instead). `sig` is HMAC-SHA256,
 in lowercase hex, over the lines `chatshelf-link-v1`, account, phone, text and exp joined with "\n", keyed with the key that
 only the Worker's `CHATSHELF_LINK_KEY` secret and Chat Shelf's own folder (`link-key`, owner-only) hold. The Worker's links
-last 15 minutes. Set the key with `printf %s "$KEY" | chatshelf links key set --key - --json` (never printed).
+last 15 minutes. Set the key with `printf %s "$KEY" | chatshelf links key set --key - --json` (never printed). It is
+write-once for agents: the command works only while no key is set, refuses (noted in Agent Activity) after that, is not
+offered over MCP, and nothing reads the key back. To change it, John clicks Settings › Agents › Forget Link Key, then
+the command runs again with the new key, and the Worker gets the same one (`wrangler secret put CHATSHELF_LINK_KEY`).
+Key set 2026-12-08 on both sides. The admin page's links fall back to wa.me when the Worker has no key, and on iPhone.
 
 Any page or app can fire a chatshelf:// link, so a link that is unsigned, badly signed, expired, or for an account other
 than Playa Pages is ignored without a word and only noted in Agent Activity. A signed one goes straight into that chat's
