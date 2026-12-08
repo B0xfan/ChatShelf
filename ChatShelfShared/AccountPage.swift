@@ -458,7 +458,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         for (let n = drawer, depth = 0; n && depth < 15; depth++) {
           const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
           n = [...n.children].reduce((a, b) => (!a || area(b) > area(a) ? b : a), null);
-          if (!n || !area(n)) break;
+          // Never inside a chat's row (it would stretch the photo): only boxes that still hold the rows.
+          if (!n || !area(n) || !n.querySelector('[role=row], [role=listitem]')) break;
           const fill = getComputedStyle(n.parentElement).display.includes('flex') && getComputedStyle(n.parentElement).flexDirection.startsWith('row') ? 'row' : '';
           if (n.getAttribute('data-cs-fill') !== fill) n.setAttribute('data-cs-fill', fill);
           if (n.matches('[role=grid], [role=list], [role=listbox]')) break;
