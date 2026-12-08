@@ -58,7 +58,6 @@ enum PageSnapshot {
 
     // What must not be in the copy: every text and wording the copy is made from, as it was on the page.
     // Text made only of WhatsApp's own words ("Missed voice call") says nothing about anyone and stays.
-    const codeNames = new Set();   // WhatsApp's own names for its icons and parts (data-icon, data-testid), kept in the copy
     const secrets = new Map();   // text -> where on the page it was read (text, or the wording's name)
     const add = (s, from = "text") => { s = (s || "").trim(); if ((s.length >= 6 || (s.length >= 4 && s.includes(" "))) && fakeWords(s) !== s && !secrets.has(s)) { secrets.set(s, from); } };
 
@@ -136,7 +135,6 @@ enum PageSnapshot {
       if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none"), true); }
       // WhatsApp's own test names are lower-case words joined by - or _ ("last-msg-status"); one that carries a chat's name is written over.
       if (name === "data-testid" && !/^[a-z0-9_-]*$/.test(v)) { add(v, name); return fakeWords(v); }
-      if (name === "data-icon" || name === "data-testid") { codeNames.add(v); }
       if (layout(el, name) || NAMES.has(name)) { return long(v, COLOURS.has(name)); }
       // Anything else may hold a name, a number or a message, so it is written over, WhatsApp's own words kept.
       add(v, name);
@@ -175,9 +173,10 @@ enum PageSnapshot {
     // The check before anything leaves the Mac: no text or wording from the page anywhere in the copy, and, outside WhatsApp's
     // styles and layout numbers, no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111") but 9s.
     // Looked for outside WhatsApp's styles, which come from WhatsApp, not from chats (font names such as "Helvetica" are in them),
-    // and not counting a hidden text that is only one of WhatsApp's icon or part names, which the copy keeps on purpose.
-    const markup = html.replace(/<style>[\s\S]*?<\/style>/g, "<style></style>");
-    const found = [...secrets.keys()].filter((s) => !codeNames.has(s) && (markup.includes(s) || markup.includes(esc(s)) || markup.includes(escAttr(s))));
+    // and outside WhatsApp's icon and part names (data-icon, data-testid), which the copy keeps on purpose: a hidden text that
+    // repeats one is still looked for everywhere else.
+    const markup = html.replace(/<style>[\s\S]*?<\/style>/g, "<style></style>").replace(/ (data-icon|data-testid)="[^"]*"/g, ' $1=""');
+    const found = [...secrets.keys()].filter((s) => (markup.includes(s) || markup.includes(esc(s)) || markup.includes(escAttr(s))));
     const left = found.length;
     // Where a leftover sits (never what it says), so a miss can be fixed without the copy leaving the Mac.
     const where = [...new Set(found.map((s) => ((markup.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text"))].join(", ");
