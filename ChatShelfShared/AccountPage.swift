@@ -103,9 +103,12 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     func load() {
         switch mode {
         case .real: webView.load(URLRequest(url: WebAddress.whatsApp))
-        case .test: webView.loadHTMLString(FakePage.html(name: fakeName, unread: fakeUnread), baseURL: FakePage.baseURL)
+        case .test: webView.loadHTMLString(Self.testHTML ?? FakePage.html(name: fakeName, unread: fakeUnread), baseURL: FakePage.baseURL)
         }
     }
+
+    /// Test runs only: a page loaded instead of FakePage, such as the made-up copy of WhatsApp's real page.
+    static var testHTML: String?
 
     /// Opens WhatsApp's chat with a phone number (digits only) at its send?phone= address. The whole page loads again.
     func openChat(phone digits: String) {

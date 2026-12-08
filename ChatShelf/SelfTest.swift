@@ -419,6 +419,12 @@ enum SelfTest {
         report.check("chats inspect shows the page's structure with digits masked and no message text",
                      (inspected["messageRows"] as? [JSONObject])?.count == 4 && (inspected["listRows"] as? [JSONObject])?.count == 2
                      && JSON.string(inspected).contains("wds-ic-read") && !JSON.string(inspected).contains("pick it up"), "\(inspected)")
+        let snapshot = (await ask("chats snapshot", ["account": account])["result"] as? JSONObject) ?? [:]
+        let copy = snapshot["html"] as? String ?? ""
+        report.check("chats snapshot copies the page with every name, message, number and link made up",
+                     copy.contains("id=\"pane-side\"") && copy.contains("<style>") && !copy.contains("<script") && snapshot["chatOpen"] as? Bool == true
+                     && ["Leo Surf", "board ready", "pick it up", "Thanks for the wax", "50688881111", "playapages", "0123456789abcdef"].allSatisfy { !copy.contains($0) }
+                     && (snapshot["checked"] as? Int ?? 0) >= 4, "\(snapshot["archived"] ?? "") \(snapshot["checked"] ?? "") \(copy.prefix(300))")
         _ = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript("chatShelfTest.mislabel()")
         let mislabelled = await ask("chats read", ["account": account, "chat": "Ana"])
         report.check("when nothing marks John's messages but they sit on his side, reading fails loudly instead of passing them off as theirs",

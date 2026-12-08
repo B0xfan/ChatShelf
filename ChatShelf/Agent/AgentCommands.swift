@@ -54,6 +54,13 @@ enum AgentCommands {
             result["ok"] = nil
             return result
         },
+        AgentCommand(name: "chats snapshot", summary: "For checking the iPhone layout in the cloud against WhatsApp's real page: a copy of the account's WhatsApp page as laid out now (html), with WhatsApp's styles and every name, message, number and photo made up or grey, and no scripts. Archived is opened for the copy and closed again (archived: open, none, did not open, left open); chatOpen says whether a chat was open. Refused (invalid) if anything read from the page is still in the copy, and (busy) while John has text in a WhatsApp box. Command line only.",
+                     params: [accountParam], example: "chatshelf chats snapshot --account \"Surf Shop\" --json", mcp: false,
+                     log: { _, _ in "Saved a made-up copy of WhatsApp's page" }) { args, model in
+            var result = try await PageSnapshot.take(on: page(args, model).webView)
+            result["ok"] = nil
+            return result
+        },
         AgentCommand(name: "drafts discard", summary: "Take a draft off the Drafts page, such as one of yours that no longer fits. It sends nothing. A draft John changed or is editing stays.",
                      params: [accountParam, .init(name: "chat", required: true, help: "the chat's name as `reply draft` answered it")],
                      example: "chatshelf drafts discard --account \"Surf Shop\" --chat \"Ana\" --json",

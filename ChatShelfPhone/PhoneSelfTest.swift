@@ -242,6 +242,7 @@ enum PhoneSelfTest {
     /// Sets up one screen for a screenshot and leaves it showing.
     static func shot(_ screen: String, _ model: PhoneModel) async {
         guard screen != "empty" else { return }
+        if screen.hasPrefix("real-") { return await realShot(String(screen.dropFirst(5)), model) }
         let personal = await add("Personal", .personal, .green, model, unread: screen == "dark" ? 1 : 0)
         let shop = await add("Playa Pages", .business, .teal, model, unread: screen == "dark" ? 0 : 3)
         model.select(screen == "dark" || screen == "signin" ? shop.id : personal.id)
@@ -265,6 +266,59 @@ enum PhoneSelfTest {
         default:
             break
         }
+    }
+}
+
+extension PhoneSelfTest {
+    /// The made-up copy of WhatsApp's real page (chats snapshot on the Mac), which the cloud check puts in Documents.
+    /// list, chat and archived set up that screen; slides goes list, chat, list, Archived, list, prints how smoothly each
+    /// slide drew, and quits.
+    static func realShot(_ screen: String, _ model: PhoneModel) async {
+        let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("whatsapp-page.html")
+        guard let html = try? String(contentsOf: file, encoding: .utf8) else { print("REALPAGE missing \(file.path)"); return }
+        AccountPage.testHTML = html
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let account = try! model.addAccount(name: "Personal", kind: .personal, color: .green)
+        model.select(account.id)
+        func page(_ script: String) async -> Any? { try? await model.pages[account.id]?.webView.evaluateJavaScript(script) }
+        // The big copy takes a while to draw; the layout is ready once the two columns are found.
+        for _ in 0..<150 {
+            if await page("!!document.querySelector('[data-cs-row]')") as? Bool == true { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        // Stands in for WhatsApp's scripts: the open chat is taken out (the list) or put back (a chat), and Archived's box emptied or filled.
+        // WhatsApp's colours follow the phone's look on its own page; the copy keeps the Mac's, so the look is set here.
+        _ = await page("""
+        (() => {
+          const main = document.getElementById('main'), home = main && main.parentElement, next = main && main.nextSibling;
+          const drawer = document.querySelector('[data-cs-snap-drawer]'), inside = drawer ? drawer.innerHTML : '';
+          document.body.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches);
+          window.csSnap = (screen) => {
+            if (drawer) drawer.innerHTML = screen === 'archived' ? inside : '';
+            if (main) { if (screen === 'chat') { if (!main.isConnected) home.insertBefore(main, next); } else main.remove(); }
+            return true;
+          };
+          // Each slide's frames: how many, the longest gap between two, and how many gaps were over 25 ms (a dropped frame at 60 a second).
+          window.csFrames = (ms) => new Promise((done) => { const gaps = []; let last = performance.now(); const t0 = last;
+            const step = (now) => { gaps.push(now - last); last = now; if (now - t0 < ms) requestAnimationFrame(step); else done(JSON.stringify({ frames: gaps.length,
+              longest: Math.round(Math.max(...gaps)), slow: gaps.filter((g) => g > 25).length })); }; requestAnimationFrame(step); });
+          csSnap('list');
+          return true;
+        })()
+        """)
+        let ready = await page("JSON.stringify({ row: !!document.querySelector('[data-cs-row]'), drawer: !!document.querySelector('[data-cs-snap-drawer]'), body: document.body.className })")
+        print("REALPAGE ready: \(ready ?? "no answer")")
+        guard screen == "slides" else {
+            if screen != "list" { _ = await page("csSnap('\(screen)')") }
+            return
+        }
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        for next in ["chat", "list", "archived", "list"] {
+            let frames = try? await model.pages[account.id]?.webView.callAsyncJavaScript("csSnap(screen); return await csFrames(600)", arguments: ["screen": next], in: nil, contentWorld: .page)
+            print("REALPAGE slide to \(next): \(frames ?? "no answer")")
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+        exit(0)
     }
 }
 

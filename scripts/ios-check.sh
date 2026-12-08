@@ -31,6 +31,29 @@ for mode in light dark; do
     xcrun simctl io "$UDID" screenshot "$OUT/$s-$mode.png" >/dev/null 2>&1 || rc=1
   done
 done
+# The made-up copy of WhatsApp's real page (chats snapshot on the Mac): its screens, and a video of the slides between them.
+PAGE="${0:A:h}/../TestPages/whatsapp-page.html"
+if [ -f "$PAGE" ]; then
+  DATA=$(xcrun simctl get_app_container "$UDID" $BID data)
+  mkdir -p "$DATA/Documents" && cp "$PAGE" "$DATA/Documents/whatsapp-page.html"
+  for mode in light dark; do
+    xcrun simctl ui "$UDID" appearance $mode
+    for s in list chat archived; do
+      xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
+      xcrun simctl launch "$UDID" $BID --shots real-$s >/dev/null || rc=1
+      sleep 12
+      xcrun simctl io "$UDID" screenshot "$OUT/real-$s-$mode.png" >/dev/null 2>&1 || rc=1
+    done
+    xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
+    xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/slides-$mode.mp4" > /dev/null 2>&1 &
+    REC=$!
+    sleep 2
+    perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --console --terminate-running-process "$UDID" $BID --shots real-slides > "$OUT/slides-$mode.txt" 2>&1 || true
+    kill -INT $REC; wait $REC
+    grep REALPAGE "$OUT/slides-$mode.txt" || tail -20 "$OUT/slides-$mode.txt"
+    grep -q "REALPAGE slide to list" "$OUT/slides-$mode.txt" || rc=1
+  done
+fi
 xcrun simctl terminate "$UDID" $BID >/dev/null 2>&1 || true
 xcrun simctl shutdown "$UDID" || true
 ls -la "$OUT"
