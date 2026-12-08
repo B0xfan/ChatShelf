@@ -273,6 +273,7 @@ final class ShelfModel: ObservableObject {
         for attempt in 0..<seconds {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             failure = await AgentRouter.oneAtATime { () async -> Error? in
+                if !byJohn { self.releaseKeyboard?() }
                 do {
                     // No text (a chatshelf:// link that only opens the chat): open it, as when John clicks it.
                     if text.isEmpty { _ = try await ChatReader.inChat("read", on: self.page(for: account), chat: chat, limit: 1) }
@@ -315,6 +316,9 @@ final class ShelfModel: ObservableObject {
         file.forgetLinkKey()
         logActivity(agent: "John", what: "Forgot the key for chatshelf:// links", account: "All accounts")
     }
+
+    /// Set by the app: takes the keyboard away from every page, right before a chatshelf:// link types.
+    var releaseKeyboard: (() -> Void)?
 
     /// The only account a chatshelf:// link may open.
     static let linkAccount = "Playa Pages"

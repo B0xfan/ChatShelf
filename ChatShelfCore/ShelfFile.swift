@@ -38,10 +38,12 @@ struct ShelfFile {
     func saveLinkKey(_ key: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         forgetLinkKey()
-        // Owner-only from the moment it exists, never readable by others even for an instant.
-        guard FileManager.default.createFile(atPath: linkKeyURL.path, contents: Data(key.utf8), attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        // Created owner-only (0600) in one step, so it is never readable by others, even for an instant.
+        let fd = open(linkKeyURL.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(fd) }
+        let bytes = Array(key.utf8)
+        guard write(fd, bytes, bytes.count) == bytes.count else { throw CocoaError(.fileWriteUnknown) }
     }
 
     func save(_ state: ShelfState) throws {

@@ -80,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             NSApp.activate(ignoringOtherApps: true)
         }
         let model = model!
+        // Right before a signed link types: nothing has the keyboard, so a stray Return can't send it.
+        model.releaseKeyboard = { [weak self] in self?.window.makeFirstResponder(nil) }
         Task { @MainActor in await model.start() }
         menuBarIcon = MenuBarIcon(model: model) { [weak self] id in
             if let id { self?.model.select(id) }
@@ -121,10 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         // One after another, also across separate link events, so two typings never overlap.
         openingLinks = true
         Task { @MainActor in
-            while !linkQueue.isEmpty {
-                window.makeFirstResponder(nil)   // before typing too: the page never has the keyboard while a link types
-                await model.openChatLink(linkQueue.removeFirst())
-            }
+            while !linkQueue.isEmpty { await model.openChatLink(linkQueue.removeFirst()) }
             openingLinks = false
         }
     }
