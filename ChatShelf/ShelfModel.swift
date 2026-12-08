@@ -310,6 +310,12 @@ final class ShelfModel: ObservableObject {
         return failure == nil
     }
 
+    /// Settings › Agents: only John clears the link key, so `links key set` can put in a new one.
+    func forgetLinkKey() {
+        file.forgetLinkKey()
+        logActivity(agent: "John", what: "Forgot the key for chatshelf:// links", account: "All accounts")
+    }
+
     /// The only account a chatshelf:// link may open.
     static let linkAccount = "Playa Pages"
 

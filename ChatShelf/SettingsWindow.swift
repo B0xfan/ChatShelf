@@ -117,6 +117,12 @@ struct SettingsPane: View {
         LabeledContent("Activity:") {
             Button("Show Agent Activity") { NSApp.sendAction(#selector(AppDelegate.showAgentActivity), to: nil, from: nil) }
         }
+        LabeledContent("Playa Pages links:") {
+            VStack(alignment: .leading, spacing: 3) {
+                Button("Forget Link Key") { model.forgetLinkKey() }
+                helpText("Admin page links stop opening chats until a new key is set from the command line. Only needed to change the key.")
+            }
+        }
     }
 
     /// A checkbox with its help text lined up under the checkbox's title.

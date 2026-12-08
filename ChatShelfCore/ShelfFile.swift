@@ -33,6 +33,8 @@ struct ShelfFile {
         (try? String(contentsOf: linkKeyURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    func forgetLinkKey() { try? FileManager.default.removeItem(at: linkKeyURL) }
+
     func saveLinkKey(_ key: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(key.utf8).write(to: linkKeyURL, options: .atomic)

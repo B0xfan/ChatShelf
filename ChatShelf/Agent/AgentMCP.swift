@@ -42,7 +42,7 @@ enum AgentMCP {
             case "ping":
                 reply["result"] = [:] as JSONObject
             case "tools/list":
-                reply["result"] = ["tools": AgentCommands.all.map(tool)]
+                reply["result"] = ["tools": AgentCommands.all.filter(\.mcp).map(tool)]
             default:
                 reply["error"] = ["code": -32601, "message": "unknown method \(method)"] as JSONObject
             }
@@ -71,7 +71,7 @@ enum AgentMCP {
         // A list (--their-english, one line per message) stays a JSON list, which the command reads as one.
         let arguments = (params["arguments"] as? JSONObject ?? [:]).mapValues { $0 is [Any] ? JSON.string($0) : "\($0)" }
         do {
-            guard AgentCommands.all.contains(where: { $0.name == name }) else { throw AgentError.usage("unknown tool \(name)") }
+            guard AgentCommands.all.contains(where: { $0.name == name && $0.mcp }) else { throw AgentError.usage("unknown tool \(name)") }
             let request: JSONObject = ["command": name, "args": arguments, "agent": client ?? "Agent"]
             let reply = try AgentSocket.send(JSON.data(request), launch: true, within: AgentCommands.answerWithin(name, arguments))
             let object = (try? JSONSerialization.jsonObject(with: reply) as? JSONObject) ?? [:]

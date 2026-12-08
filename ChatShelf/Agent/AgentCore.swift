@@ -28,6 +28,8 @@ struct AgentCommand {
     var readOnly = false
     /// False for `wait`, so a waiting agent doesn't hold up the others.
     var queued = true
+    /// False: the command line only, never offered or run over MCP.
+    var mcp = true
     /// The line for Agent Activity, from the arguments and the result. Commands that only look at counts or settings have none.
     var log: ((Args, JSONObject) -> String)?
     var run: @MainActor (Args, ShelfModel) async throws -> Any

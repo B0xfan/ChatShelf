@@ -763,13 +763,27 @@ enum SelfTest {
         report.check("a signed chatshelf:// link with no text only opens the chat in its account, nothing typed",
                      onlyOpened && openNow == "+50688882222" && emptyBox == "" && model.state.book.selectedID == id,
                      "\(onlyOpened) \(openNow ?? "nil") \(emptyBox ?? "nil")")
+        // The link key is write-once for agents: set only when none is there, refused (and noted) after, never read back,
+        // never over MCP. Only John's Forget Link Key in Settings clears it.
         let keyCommand = AgentCommands.all.first { $0.name == "links key set" }
-        _ = try? await keyCommand?.run(Args(values: ["key": String(repeating: "ab", count: 32)]), model)
+        let newKey = String(repeating: "ab", count: 32)
+        var replaceRefused = false
+        do { _ = try await keyCommand?.run(Args(values: ["key": newKey]), model) } catch { replaceRefused = (error as? AgentError)?.code == "refused" }
+        let refusedNoted = model.activity.first?.what == "Refused to replace the key for chatshelf:// links"
+        model.forgetLinkKey()
+        let setResult = try? await keyCommand?.run(Args(values: ["key": newKey]), model) as? JSONObject
         var shortRefused = false
+        model.forgetLinkKey()
         do { _ = try await keyCommand?.run(Args(values: ["key": "abc"]), model) } catch { shortRefused = true }
-        report.check("links key set saves the key in the app's own folder, readable by its owner only, and refuses a short one",
-                     model.file.loadLinkKey() == String(repeating: "ab", count: 32) && shortRefused
+        report.check("links key set refuses to replace a key and notes it; after John's Forget Link Key it sets one, owner-only, and refuses a short one",
+                     replaceRefused && refusedNoted && setResult?.keys.sorted() == ["set"] && shortRefused && model.file.loadLinkKey() == nil
+                     && model.activity.first?.what == "Forgot the key for chatshelf:// links", "\(replaceRefused) \(refusedNoted) \(String(describing: setResult))")
+        _ = try? await keyCommand?.run(Args(values: ["key": newKey]), model)
+        report.check("the link key file is readable by its owner only", model.file.loadLinkKey() == newKey
                      && (try? FileManager.default.attributesOfItem(atPath: model.file.linkKeyURL.path)[.posixPermissions] as? Int) == 0o600)
+        report.check("links key set is not offered over MCP, and no command reads the key back",
+                     keyCommand?.mcp == false && !AgentCommands.all.filter(\.mcp).contains { $0.name.contains("key") }
+                     && AgentCommands.all.filter { $0.name.contains("key") }.map(\.name) == ["links key set"])
         try? model.rename(id, to: realName)
     }
 

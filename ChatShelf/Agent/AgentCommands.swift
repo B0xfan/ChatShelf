@@ -132,9 +132,16 @@ enum AgentCommands {
             model.select(account.id)
             return ["shown": account.name]
         },
-        AgentCommand(name: "links key set", summary: "Set the key chatshelf:// links from Playa Pages' admin page are signed with (the same as the Worker's CHATSHELF_LINK_KEY secret). Links without a good signature are ignored. Give --key - to pass it on standard input. The key is never shown back.",
+        // Write-once: a key in place is never replaced or read back here, so an agent can't swap in its own and sign links.
+        // Only John replaces it: Settings › Agents › Forget Link Key, then this again.
+        AgentCommand(name: "links key set", summary: "Set the key chatshelf:// links from Playa Pages' admin page are signed with (the same as the Worker's CHATSHELF_LINK_KEY secret), once: it refuses while a key is set. Only John can clear it, in Settings. Links without a good signature are ignored. Give --key - to pass it on standard input. The key is never shown back. Command line only, not over MCP.",
                      params: [.init(name: "key", required: true, secret: true, help: "the key: 64 or more hex characters. - reads it from standard input")],
-                     example: "printf %s \"$KEY\" | chatshelf links key set --key - --json", log: { _, _ in "Set the key for chatshelf:// links" }) { args, model in
+                     example: "printf %s \"$KEY\" | chatshelf links key set --key - --json", mcp: false,
+                     log: { _, _ in "Set the key for chatshelf:// links" }) { args, model in
+            guard model.file.loadLinkKey()?.isEmpty != false else {
+                model.logActivity(agent: args.agent, what: "Refused to replace the key for chatshelf:// links", account: "All accounts")
+                throw AgentError(code: "refused", message: "a link key is already set. Only John can clear it, in Chat Shelf's Settings › Agents. Nothing was changed.", exit: 1)
+            }
             let key = try args.required("key")
             guard key.count >= 64, key.allSatisfy(\.isHexDigit) else { throw AgentError.usage("--key must be 64 or more hex characters") }
             try model.file.saveLinkKey(key)
