@@ -400,7 +400,8 @@ enum SelfTest {
         let chats = ((await ask("chats list", ["account": account])["result"] as? JSONObject)?["chats"] as? [JSONObject]) ?? []
         report.check("agent lists chats with unread, last message and whose it is", chats.count == 2 && chats.first?["name"] as? String == "Ana"
                      && chats.first?["unread"] as? Int == 2 && chats.first?["preview"] as? String == "Great, I can pick it up at 4"
-                     && chats.allSatisfy { $0["lastFromMe"] as? Bool == false }, "\(chats)")
+                     && chats.allSatisfy { $0["lastFromMe"] as? Bool == false && $0["isGroup"] as? Bool == false && $0["number"] is NSNull }
+                     && chats.map { $0["lastTime"] as? String } == ["16:04", "16:00"], "\(chats)")
 
         let read = (await ask("chats read", ["account": account, "chat": "ana"])["result"] as? JSONObject) ?? [:]
         let messages = read["messages"] as? [JSONObject] ?? []

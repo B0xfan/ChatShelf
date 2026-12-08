@@ -14,7 +14,7 @@ enum AgentCommands {
                  "unread": model.unreadCount(account.id), "shown": model.state.book.selectedID == account.id] as JSONObject
             }]
         },
-        AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts, the last message (preview) and lastFromMe: true when that last message is John's own (it shows a sent tick), such as his reply or his business's away message. Playa Pages sign-in links show as [sign-in link hidden].",
+        AgentCommand(name: "chats list", summary: "List the chats at the top of an account's chat list, newest first, with unread counts, the last message (preview) and its time (lastTime, as WhatsApp shows it: "14:52", "Yesterday"), lastFromMe: true when that last message is John's own (it shows a sent tick), such as his reply or his business's away message, number when the chat's name is a phone number (else null; chats read finds more), and isGroup (best effort: WhatsApp's default group picture). Playa Pages sign-in links show as [sign-in link hidden].",
                      params: [accountParam, .init(name: "limit", kind: .integer, help: "at most this many chats (default 30)")],
                      example: "chatshelf chats list --account \"Surf Shop\" --json", readOnly: true,
                      log: { _, _ in ActivityLog.listed }) { args, model in

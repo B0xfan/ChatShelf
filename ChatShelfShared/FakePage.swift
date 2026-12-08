@@ -91,7 +91,8 @@ enum FakePage {
             document.getElementById("pane-side").innerHTML = Object.keys(chats).filter(function (name) { return chats[name].messages.length; }).map(function (name) {
               var c = chats[name], m = c.messages[c.messages.length - 1];
               return '<div role="listitem"><div tabindex="-1"><div class="cell"><span dir="auto" title="' + name + '">' + name + '</span>' +
-                (m[2] ? '<span data-icon="status-dblcheck"></span>' : '') + '<span title="' + m[1] + '">' + m[1] + '</span>' +
+                '<span>16:' + ("0" + (c.messages.length - 1)).slice(-2) + '</span>' + (m[2] ? '<span data-icon="status-dblcheck"></span>' : '') +
+                  '<span title="' + m[1] + '">' + m[1] + '</span>' +
                 (c.unread ? '<span aria-label="' + c.unread + ' unread messages">' + c.unread + '</span>' : '') + '</div></div></div>';
             }).join("");
             // Like WhatsApp Web: the open-chat handler sits on an inner cell, below the row's tabindex wrapper, and reacts to mousedown.

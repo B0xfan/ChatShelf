@@ -173,8 +173,16 @@ enum ChatReader {
       const preview = titled.length > 1 ? titled[titled.length - 1].getAttribute("title") : "";
       const badge = Array.from(row.querySelectorAll("[aria-label]")).find((el) => /unread|no le[ií]d|não lid/i.test(el.getAttribute("aria-label")));
       const unread = badge ? (parseInt(badge.textContent, 10) || 1) : 0;
-      // The last line is John's own when it shows a sent tick.
-      return { name: name, preview: preview, unread: unread, lastFromMe: ticked(row) };
+      const plain = (name || "").replace(MARKS, "").trim();
+      // The row's time ("14:52", "Yesterday", "12/5/2026"), so two identical "ok"s are told apart.
+      const when = Array.from(row.querySelectorAll("span, div")).filter((el) => !el.children.length)
+        .map((el) => (el.textContent || "").replace(MARKS, "").trim())
+        .find((t) => TIME.test(t) || /^(yesterday|ayer|today|hoy|(mon|tues|wednes|thurs|fri|satur|sun)day|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\d{1,2}\/\d{1,2}\/\d{2,4})$/i.test(t));
+      // The last line is John's own when it shows a sent tick. The number only when the chat's name is one;
+      // shortcut: a group is known only by WhatsApp's default group picture, so a group with its own picture reads as not a group.
+      return { name: name, preview: preview, unread: unread, lastFromMe: ticked(row), lastTime: when || null,
+        number: /^\+[\d\s().-]+$/.test(plain) ? "+" + plain.replace(/\D/g, "") : null,
+        isGroup: !!row.querySelector('[data-icon*="group"]') };
     }
     function openName() {
       const header = document.querySelector('#main header span[title], #main header span[dir="auto"]');
