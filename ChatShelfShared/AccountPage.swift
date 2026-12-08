@@ -351,7 +351,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.cs-one [data-cs-pane][data-cs-leave=under] { z-index: 0 !important; }
         html.cs-one [data-cs-pane][data-cs-leave=over] { z-index: 2 !important; }
         /* At computer width the drawer sits right of WhatsApp's icon strip (64 in) and at most 45% wide. */
-        html.cs-one [data-cs-drawer] [data-cs-fill] { margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; max-width: none !important; min-width: 0 !important; }
+        html.cs-one [data-cs-drawer] > div, html.cs-one [data-cs-drawer] [data-cs-fill] { margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; max-width: none !important; min-width: 0 !important; }
         html.cs-one [data-cs-drawer] [data-cs-fill=row] { flex: 0 0 100% !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
@@ -453,16 +453,15 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         html.classList.toggle('cs-panel', !!panel);
         // An open drawer shows full screen.
         const drawer = !chat && drawerOf();
-        // John's 2026-12-08 screenshot: Archived still drew half wide, held narrow by boxes deeper inside. Each box on the way
-        // down to the list (the biggest one at each level) is stretched to the full width.
+        // John's 2026-12-08 screenshot: Archived still drew half wide, held narrow by boxes deeper inside. On the way down to the
+        // list, the biggest box that still holds chat rows is stretched at each level (never a row itself: its photo would stretch).
+        const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
         for (let n = drawer, depth = 0; n && depth < 15; depth++) {
-          const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
-          n = [...n.children].reduce((a, b) => (!a || area(b) > area(a) ? b : a), null);
-          // Never inside a chat's row (it would stretch the photo): only boxes that still hold the rows.
-          if (!n || !area(n) || !n.querySelector('[role=row], [role=listitem]')) break;
-          const fill = getComputedStyle(n.parentElement).display.includes('flex') && getComputedStyle(n.parentElement).flexDirection.startsWith('row') ? 'row' : '';
+          n = [...n.children].filter(c => area(c) && c.querySelector('[role=row], [role=listitem]')).reduce((a, b) => (!a || area(b) > area(a) ? b : a), null);
+          if (!n) break;
+          const box = getComputedStyle(n.parentElement), fill = box.display.includes('flex') && box.flexDirection.startsWith('row') ? 'row' : '';
           if (n.getAttribute('data-cs-fill') !== fill) n.setAttribute('data-cs-fill', fill);
-          if (n.matches('[role=grid], [role=list], [role=listbox]')) break;
+          if (n.matches('[role=grid], [role=list]')) break;
         }
         const keep = panel || chat || drawer || list;
         if (keep !== shown) slide(keep);
@@ -574,8 +573,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // After the slide, so the chat leaving the screen still shows its messages, not WhatsApp's empty panel.
         // Not if another chat was opened in the meantime.
         clearTimeout(closing);
-        closing = setTimeout(() => {
+        const shut = () => {
           if (view !== 'list') return;
+          // Still sliding (its start waits for the next screen to be drawn): not until the chat is off the screen.
+          if (moves.length) { closing = setTimeout(shut, 50); return; }
           // Escape would also shut an open drawer (a chat opened from Archived goes back to Archived), so then only the menu below.
           if (!drawerOf()) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
           // If WhatsApp ignored Escape, its chat menu has Close chat.
@@ -590,7 +591,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
               (item || menu).click();   // no Close chat: shut the menu again
             }, 250);
           }, 300);
-        }, moves.length ? slideMs + 50 : 0);   // + the two frames the slide waits before it starts
+        };
+        closing = setTimeout(shut, moves.length ? slideMs : 0);
       };
       const tick = () => {
         queued = false;
