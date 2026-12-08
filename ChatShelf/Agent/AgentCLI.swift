@@ -152,7 +152,9 @@ enum AgentCLI {
     static func schema(_ command: AgentCommand) -> JSONObject {
         var properties: JSONObject = [:]
         for param in command.params {
-            properties[param.name] = ["type": param.kind.rawValue, "description": param.help]
+            properties[param.name] = param.repeatable
+                ? ["type": ["string", "array"], "items": ["type": "string"], "description": param.help] as JSONObject
+                : ["type": param.kind.rawValue, "description": param.help] as JSONObject
         }
         return ["name": command.name, "description": command.summary + " Example: " + command.example,
                 "readOnly": command.readOnly,

@@ -244,8 +244,17 @@ struct DraftCard: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
                 .lineLimit(1)
-            if let phone, who.filter(\.isNumber) != phone.filter(\.isNumber) {
-                Text("· \(phone)")
+            // The number is always Chat Shelf's own reading of the chat, never the helper's; the chat's name shows too
+            // when the helper's business name differs, so helper text can't hide who the reply goes to.
+            // (A chat named by its number needs no second mention: the number shows next.)
+            if draft.business != nil && draft.business != draft.chat && !DraftQueue.isNumber(draft.chat, draft.number) {
+                Text("· WhatsApp: \(draft.chat)")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
+            if phone == nil || !DraftQueue.isNumber(who, draft.number) {
+                Text("· \(phone ?? "number unknown")")
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.tileText)
                     .lineLimit(1)

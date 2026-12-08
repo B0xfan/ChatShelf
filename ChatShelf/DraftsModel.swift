@@ -39,6 +39,8 @@ extension ShelfModel {
             let value = Self.cleanReply(args.string(name) ?? "")
             return value.isEmpty ? nil : value
         }
+        // The helper's own words for the card: one line each, no control characters, clipped, so they can't fake extra lines.
+        let line = { (name: String, max: Int) -> String? in DraftQueue.helperLine(args.string(name), max: max) }
         let english = given("english")
         if english == nil, AgentText.clearlyNotEnglish(text) {
             throw AgentError.usage("the reply is not in English. Give --english with what it says, so John can check it.")
@@ -52,17 +54,17 @@ extension ShelfModel {
         // "They wrote" is always read from the chat, never text an agent gives (--their-text is ignored).
         let theirs: (messages: [TheirMessage], english: String?)
         do { theirs = try DraftQueue.theirMessages(messages, english: args.string("their-english")) } catch let problem as DraftProblem {
-            throw AgentError.usage(AgentText.hidingSignInLinks(problem.message) as? String ?? problem.message)
+            throw AgentError.usage(problem.message)
         }
         let lastIn = messages.last { $0["fromMe"] as? Bool == false }
         let rows = (try? await ChatReader.run("list", on: page.webView, limit: 1000))?["chats"] as? [JSONObject]
         let john = DraftQueue.johnsSide(messages)
         let draft = Draft(time: Date(), account: account.id, chat: chat, text: text, english: english,
                           theirMessages: theirs.messages, theirEnglish: theirs.english, lastReplyTime: john.lastReply, johnLinks: john.links,
-                          note: given("note"), noteLink: link, agent: args.agent, lastIn: DraftQueue.key(lastIn),
+                          note: line("note", 400), noteLink: link, agent: args.agent, lastIn: DraftQueue.key(lastIn),
                           preview: rows?.first { $0["name"] as? String == chat }?["preview"] as? String,
-                          number: read["number"] as? String, business: given("business"), listing: given("listing"),
-                          did: given("did"), unsure: given("unsure"))
+                          number: read["number"] as? String, business: line("business", 80), listing: line("listing", 100),
+                          did: line("did", 400), unsure: line("unsure", 400))
         // Checked here, with no wait between this and the save, so John's edit can't change in between.
         guard let added = DraftQueue.adding(draft, to: drafts, editing: editingDraft) else {
             throw AgentError(code: "busy", message: "John has changed the draft waiting for \(chat) himself. Nothing was changed; tell John.", exit: 1)
@@ -134,9 +136,10 @@ extension ShelfModel {
         do {
             let read = try await ChatReader.inChat("read", on: page, chat: draft.chat)
             // The wrong-chat guard: the chat that opened must have the number the draft was made for.
-            if let number = draft.number, read["number"] as? String != number {
-                let shown = (read["number"] as? String).map(DraftQueue.phone) ?? "a number Chat Shelf couldn't read"
-                return .failed("Nothing was sent: the chat that opened has \(shown), not \(DraftQueue.phone(number)). Open the chat and check before sending.")
+            // Only Chat Shelf's own readings are compared. A chat whose number can't be read now (WhatsApp's hidden ids)
+            // still had to match the draft's chat name exactly to open.
+            if let number = draft.number, let now = read["number"] as? String, now != number {
+                return .failed("Nothing was sent: the chat that opened has \(DraftQueue.phone(now)), not \(DraftQueue.phone(number)). Open the chat and check before sending.")
             }
             let lastIn = DraftQueue.key((read["messages"] as? [JSONObject])?.last { $0["fromMe"] as? Bool == false })
             if lastIn != draft.lastIn { return .newer(lastIn) }
@@ -198,7 +201,7 @@ extension ShelfModel {
     }
     // WhatsApp empties the box and shows the message as soon as it sends.
     for (let i = 0; i < 50; i++) {
-      if (sentMark() !== before || !flat(box.innerText)) { return "sent"; }
+      if (sentSince(before) || !flat(box.innerText)) { return "sent"; }
       await sleep(100);
     }
     box.focus();

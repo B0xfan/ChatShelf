@@ -5,7 +5,7 @@ import NaturalLanguage
 enum AgentText {
     static let hiddenLink = "[sign-in link hidden]"
     private static let signIn = try! NSRegularExpression(
-        pattern: #"(?:https?://)?(?:www\.)?playapages\.com/me/in\?(?:[^\s#]*&)?t=[0-9a-f]{16,}"#, options: .caseInsensitive)
+        pattern: #"(?:https?://)?(?:www\.)?playapages\.com/me/in\?(?:[^\s#]*&)?t=[0-9a-z_-]{16,}"#, options: .caseInsensitive)
 
     /// Playa Pages' one-time sign-in links, hidden everywhere in an agent's answer, so a helper steered by a stranger's
     /// message can't pass one on. The app's own screens and John's sending keep them.

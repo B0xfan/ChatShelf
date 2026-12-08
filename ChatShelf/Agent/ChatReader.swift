@@ -139,10 +139,12 @@ enum ChatReader {
       const said = /^(true|false)_/.exec(keyOf(row));
       return said ? said[1] === "true" : ticked(row) || !!(row.closest(".message-out") || row.querySelector(".message-out"));
     }
-    // The newest own message and how many show, which changes when the account sends one.
-    function sentMark() {
-      const mine = messageRows().filter(isMine);
-      return mine.length + "|" + (mine.length ? keyOf(mine[mine.length - 1]) : "");
+    // The account's own messages showing (WhatsApp's ids, else their place), to spot one just sent.
+    function sentMark() { return messageRows().filter(isMine).map((row, i) => keyOf(row) || "#" + i); }
+    // Sent only when the newest own message is one that wasn't there before: older ones loading or unloading don't count.
+    function sentSince(before) {
+      const now = sentMark();
+      return now.length > 0 && !before.includes(now[now.length - 1]);
     }
     """
 
@@ -177,11 +179,11 @@ enum ChatReader {
       // The row's time ("14:52", "Yesterday", "12/5/2026"), so two identical "ok"s are told apart.
       const when = Array.from(row.querySelectorAll("span, div")).filter((el) => !el.children.length)
         .map((el) => (el.textContent || "").replace(MARKS, "").trim())
-        .find((t) => TIME.test(t) || /^(yesterday|ayer|today|hoy|(mon|tues|wednes|thurs|fri|satur|sun)day|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\d{1,2}\/\d{1,2}\/\d{2,4})$/i.test(t));
+        .find((t) => TIME.test(t) || /^(yesterday|ayer|today|hoy|(mon|tues|wednes|thurs|fri|satur|sun)day|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\\d{1,2}\\/\\d{1,2}\\/\\d{2,4})$/i.test(t));
       // The last line is John's own when it shows a sent tick. The number only when the chat's name is one;
       // shortcut: a group is known only by WhatsApp's default group picture, so a group with its own picture reads as not a group.
       return { name: name, preview: preview, unread: unread, lastFromMe: ticked(row), lastTime: when || null,
-        number: /^\+[\d\s().-]+$/.test(plain) ? "+" + plain.replace(/\D/g, "") : null,
+        number: /^\\+[\\d\\s().-]+$/.test(plain) ? "+" + plain.replace(/\\D/g, "") : null,
         isGroup: !!row.querySelector('[data-icon*="group"]') };
     }
     function openName() {
@@ -254,18 +256,19 @@ enum ChatReader {
       return Array.from(row.querySelectorAll("span, div")).filter((el) => !el.children.length)
         .map((el) => (el.textContent || "").replace(MARKS, "").trim()).filter(Boolean);
     }
-    // A message with no text of its own: what kind it is, for a placeholder such as "[voice note 0:19]".
-    function mediaOf(row) {
-      const icons = Array.from(row.querySelectorAll("[data-icon]")).map((el) => el.getAttribute("data-icon")).join(" ");
+    // What kind of message it is, for a placeholder such as "[voice note 0:19]". A message with text only checks for a
+    // big picture (a photo with a caption): a quoted reply's small video or voice icon is not its own.
+    function mediaOf(row, captioned) {
+      const icons = captioned ? "" : Array.from(row.querySelectorAll("[data-icon]")).map((el) => el.getAttribute("data-icon")).join(" ");
       const clocks = leafTexts(row).filter((t) => TIME.test(t));
-      if (row.querySelector("audio") || /audio-play|ptt|voice/.test(icons)) {
+      if ((!captioned && row.querySelector("audio")) || /audio-play|ptt|voice/.test(icons)) {
         return "voice note" + (clocks.length > 1 ? " " + clocks[0] : "");  // its length shows before the time
       }
       if (/document|audio-file/.test(icons)) {
         const name = leafTexts(row).find((t) => /\\.[a-z0-9]{2,5}$/i.test(t) && !TIME.test(t));
         return "document" + (name ? ": " + name : "");
       }
-      if (row.querySelector("video") || /video|media-play|gif/.test(icons)) { return "video"; }
+      if ((!captioned && row.querySelector("video")) || /video|media-play|gif/.test(icons)) { return "video"; }
       const big = Array.from(row.querySelectorAll("img")).map((img) => {
         const box = img.getBoundingClientRect();
         return { w: box.width || img.width || 0, h: box.height || img.height || 0 };
@@ -300,7 +303,7 @@ enum ChatReader {
         let text = body ? (body.innerText || "").trim() : "";
         const key = keyOf(row), said = /^(true|false)_/.exec(key);
         // A link preview's picture is not a photo: a message with a link keeps its text only.
-        const media = !text || !row.querySelector("a[href]") ? mediaOf(row) : "";
+        const media = !text || !row.querySelector("a[href]") ? mediaOf(row, !!text) : "";
         if (media) { text = ("[" + media + "] " + text).trim(); }
         if (!text) {
           if (!said) { continue; }  // a date line or WhatsApp's own notice
@@ -373,12 +376,12 @@ enum ChatReader {
       selection.addRange(range);
       // A line break goes in as the Shift+Enter kind ("insertLineBreak"), never as Enter or a key press: Enter sends in WhatsApp.
       const lines = text.split("\\n");
-      for (let i = 0; i < lines.length && sentMark() === before; i++) {
+      for (let i = 0; i < lines.length && !sentSince(before); i++) {
         if (i > 0) { document.execCommand("insertLineBreak"); }
         if (lines[i]) { document.execCommand("insertText", false, lines[i]); }
       }
       await sleep(150);
-      if (sentMark() !== before) {
+      if (sentSince(before)) {
         return fail("sent", "WhatsApp sent a message while the reply was being typed in \\"" + opened.name + "\\". Do not try again; tell John.");
       }
       const typed = (box.innerText || "").replace(/\\s+/g, " ").trim();

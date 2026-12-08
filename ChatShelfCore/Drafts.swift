@@ -41,6 +41,35 @@ struct Draft: Codable, Equatable, Identifiable {
     var editedByJohn = false
 }
 
+extension Draft {
+    /// Reads drafts saved by an older Chat Shelf too: fields it didn't have start empty, so no waiting draft is lost.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        time = try c.decode(Date.self, forKey: .time)
+        account = try c.decode(UUID.self, forKey: .account)
+        chat = try c.decode(String.self, forKey: .chat)
+        text = try c.decode(String.self, forKey: .text)
+        english = try c.decodeIfPresent(String.self, forKey: .english)
+        theirMessages = try c.decodeIfPresent([TheirMessage].self, forKey: .theirMessages) ?? []
+        theirEnglish = try c.decodeIfPresent(String.self, forKey: .theirEnglish)
+        lastReplyTime = try c.decodeIfPresent(String.self, forKey: .lastReplyTime)
+        johnLinks = try c.decodeIfPresent([String: String].self, forKey: .johnLinks) ?? [:]
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        noteLink = try c.decodeIfPresent(URL.self, forKey: .noteLink)
+        agent = try c.decode(String.self, forKey: .agent)
+        lastIn = try c.decodeIfPresent(String.self, forKey: .lastIn)
+        preview = try c.decodeIfPresent(String.self, forKey: .preview)
+        number = try c.decodeIfPresent(String.self, forKey: .number)
+        business = try c.decodeIfPresent(String.self, forKey: .business)
+        listing = try c.decodeIfPresent(String.self, forKey: .listing)
+        did = try c.decodeIfPresent(String.self, forKey: .did)
+        unsure = try c.decodeIfPresent(String.self, forKey: .unsure)
+        stale = try c.decodeIfPresent(Bool.self, forKey: .stale) ?? false
+        editedByJohn = try c.decodeIfPresent(Bool.self, forKey: .editedByJohn) ?? false
+    }
+}
+
 /// One of their messages on a draft.
 struct TheirMessage: Codable, Equatable {
     var text: String
@@ -89,10 +118,34 @@ enum DraftQueue {
         return row["lastFromMe"] as? Bool != true && (row["preview"] as? String ?? "") != before
     }
 
-    /// The messages after John's last one, as `chats read` gives them: everything they wrote since he last replied.
+    /// Where John last replied in the chat. A run of his messages starting within a minute of theirs is taken as his
+    /// business's automatic away or greeting message, not a reply, so the question it answered still counts as waiting.
+    /// shortcut: WhatsApp Web doesn't mark automatic messages; a reply John typed within a minute reads as automatic too,
+    /// which only shows an already answered message again.
+    static func lastReply(_ messages: [[String: Any]]) -> Int? {
+        var end = messages.count
+        while let last = messages[..<end].lastIndex(where: { $0["fromMe"] as? Bool == true }) {
+            var start = last
+            while start > 0, messages[start - 1]["fromMe"] as? Bool == true { start -= 1 }
+            guard start > 0, let mine = minute(messages[start]["time"]), let theirs = minute(messages[start - 1]["time"]),
+                  (0...1).contains(mine - theirs) else { return last }
+            end = start - 1
+        }
+        return nil
+    }
+
+    /// "15:05, 12/7/2026" or "3:05 p.m." as minutes after midnight.
+    static func minute(_ time: Any?) -> Int? {
+        guard let text = time as? String, let match = text.range(of: #"^\d{1,2}:\d{2}"#, options: .regularExpression) else { return nil }
+        let parts = text[match].split(separator: ":").compactMap { Int($0) }
+        let pm = text.range(of: #"^\d{1,2}:\d{2}\s?p\.?\s?m"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return (parts[0] % 12 + (pm || (parts[0] >= 12) ? 12 : 0)) * 60 + parts[1]
+    }
+
+    /// What they wrote since John last replied, as `chats read` gives it (his own messages after that left out).
     static func sinceMyLast(_ messages: [[String: Any]]) -> [[String: Any]] {
-        let start = messages.lastIndex { $0["fromMe"] as? Bool == true }.map { $0 + 1 } ?? 0
-        return Array(messages[start...])
+        let start = lastReply(messages).map { $0 + 1 } ?? 0
+        return messages[start...].filter { $0["fromMe"] as? Bool != true }
     }
 
     /// Their messages since John's last reply with the helper's English (`--their-english`: one line, or a JSON list,
@@ -131,8 +184,7 @@ enum DraftQueue {
         for message in messages where message["fromMe"] as? Bool == true {
             for key in linkKeys(message["text"] as? String ?? "") { links[key] = shortTime(message["time"] as? String) ?? "" }
         }
-        let last = messages.last { $0["fromMe"] as? Bool == true }
-        return (shortTime(last?["time"] as? String), links)
+        return (lastReply(messages).flatMap { shortTime(messages[$0]["time"] as? String) }, links)
     }
 
     private static let linkFinder = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
@@ -157,10 +209,29 @@ enum DraftQueue {
         }
     }
 
+    /// The name is just that phone number, written any way ("+506 8734 9268").
+    static func isNumber(_ name: String, _ number: String?) -> Bool {
+        guard let number, name.range(of: #"^\+[\d\s().-]+$"#, options: .regularExpression) != nil else { return false }
+        return name.filter(\.isNumber) == number.filter(\.isNumber)
+    }
+
     /// A Playa Pages listing id the card can link to (letters, digits and dashes only), as https://playapages.com/l/<id>.
     static func listingLink(_ listing: String?) -> URL? {
         guard let listing, listing.range(of: #"^[a-z0-9][a-z0-9-]{0,99}$"#, options: .regularExpression) != nil else { return nil }
         return URL(string: "https://playapages.com/l/" + listing)
+    }
+
+    /// A helper's text for the card as one line: line breaks and control characters become spaces, clipped to `max`.
+    static func helperLine(_ raw: String?, max: Int) -> String? {
+        guard let raw else { return nil }
+        let scalars = raw.unicodeScalars.map { scalar -> Unicode.Scalar in
+            let kind = scalar.properties.generalCategory
+            // Format characters can flip text direction; the emoji joiner stays.
+            return [.control, .lineSeparator, .paragraphSeparator].contains(kind) || (kind == .format && scalar != "\u{200D}") ? " " : scalar
+        }
+        let flat = String(String.UnicodeScalarView(scalars)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        guard !flat.isEmpty else { return nil }
+        return flat.count > max ? String(flat.prefix(max - 1)) + "…" : flat
     }
 
     /// `--their-english` as a list: a JSON list of lines, or one line.

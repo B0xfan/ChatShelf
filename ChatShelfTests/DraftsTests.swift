@@ -50,7 +50,7 @@ final class DraftsTests: XCTestCase {
 
     func testTheirMessagesSinceJohnsLastReplyAndTheirEnglish() throws {
         let chat: [[String: Any]] = [["fromMe": false, "text": "Old", "time": "9:00, 12/7/2026"],
-                                     ["fromMe": true, "text": "Hi from John", "time": "9:01, 12/7/2026"],
+                                     ["fromMe": true, "text": "Hi from John", "time": "9:10, 12/7/2026"],
                                      ["fromMe": false, "text": "¿Me puede guardar una tabla para el sábado?", "time": "9:02, 12/7/2026"],
                                      ["fromMe": false, "text": "[photo]", "time": "9:03"],
                                      ["fromMe": false, "text": "Gracias", "time": "9:04, 12/7/2026"]]
@@ -103,6 +103,34 @@ final class DraftsTests: XCTestCase {
         XCTAssertEqual(DraftQueue.replyLinks(draft), [])
         XCTAssertEqual(DraftQueue.listingLink("allure-nails")?.absoluteString, "https://playapages.com/l/allure-nails")
         XCTAssertNil(DraftQueue.listingLink("../admin"))
+    }
+
+    func testHelperTextIsOneClippedLine() {
+        XCTAssertEqual(DraftQueue.helperLine("Allure\nNails\u{0007}\u{202E}x", max: 80), "Allure Nails x")
+        XCTAssertEqual(DraftQueue.helperLine(String(repeating: "a", count: 100), max: 10), "aaaaaaaaa…")
+        XCTAssertNil(DraftQueue.helperLine(" \n ", max: 10))
+    }
+
+    func testAwayMessageIsNotJohnsReply() {
+        let chat: [[String: Any]] = [["fromMe": true, "text": "Welcome", "time": "9:00, 12/7/2026"],
+                                     ["fromMe": false, "text": "Can you list me?", "time": "14:36, 12/7/2026"],
+                                     ["fromMe": true, "text": "Away message", "time": "14:36, 12/7/2026"],
+                                     ["fromMe": true, "text": "Greeting", "time": "14:37, 12/7/2026"],
+                                     ["fromMe": false, "text": "Please", "time": "14:40, 12/7/2026"]]
+        XCTAssertEqual(DraftQueue.sinceMyLast(chat).map { $0["text"] as? String }, ["Can you list me?", "Please"])
+        XCTAssertEqual(DraftQueue.johnsSide(chat).lastReply, "9:00")
+        var replied = chat
+        replied.append(["fromMe": true, "text": "Done!", "time": "14:50, 12/7/2026"])
+        XCTAssertEqual(DraftQueue.sinceMyLast(replied).count, 0)
+        XCTAssertEqual(DraftQueue.minute("3:05 p.m."), 15 * 60 + 5)
+        XCTAssertEqual(DraftQueue.minute("12:30 am"), 30)
+    }
+
+    func testOlderSavedDraftsStillLoad() throws {
+        let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","time":0,"account":"6F9619FF-8B86-D011-B42D-00C04FC964FE","chat":"Ana","text":"Hi","theirText":"Hello","agent":"Claude","stale":false,"editedByJohn":false}]"#
+        let drafts = try JSONDecoder().decode([Draft].self, from: Data(old.utf8))
+        XCTAssertEqual(drafts.first?.chat, "Ana")
+        XCTAssertEqual(drafts.first?.theirMessages, [])
     }
 
     func testPhoneNumbers() {

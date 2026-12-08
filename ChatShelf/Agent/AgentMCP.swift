@@ -68,7 +68,8 @@ enum AgentMCP {
 
     private static func call(_ params: JSONObject) -> JSONObject {
         let name = (params["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")
-        let arguments = (params["arguments"] as? JSONObject ?? [:]).mapValues { "\($0)" }
+        // A list (--their-english, one line per message) stays a JSON list, which the command reads as one.
+        let arguments = (params["arguments"] as? JSONObject ?? [:]).mapValues { $0 is [Any] ? JSON.string($0) : "\($0)" }
         do {
             guard AgentCommands.all.contains(where: { $0.name == name }) else { throw AgentError.usage("unknown tool \(name)") }
             let request: JSONObject = ["command": name, "args": arguments, "agent": client ?? "Agent"]
