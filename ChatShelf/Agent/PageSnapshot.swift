@@ -179,11 +179,20 @@ enum PageSnapshot {
     const where = [...new Set(found.map((s) => [s, esc(s), escAttr(s)].some((v) => styles.includes(v)) ? "WhatsApp's styles"
       : ((html.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
     // Its shape only, never its words: read from where, how long, how many words, and whether it looks like a code name.
+    const blank = (t) => found.flatMap((f) => [escAttr(f), esc(f), f]).reduce((t, f) => t.split(f).join("\u25AE"), t);
+    const blanked = blank(html);
+    const context = (s) => {
+      const i = [escAttr(s), esc(s), s].map((v) => html.indexOf(v)).filter((n) => n >= 0)[0];
+      if (i === undefined) { return "?"; }
+      const at = blank(html.slice(0, i)).length;   // the same place in the blanked copy
+      return blanked.slice(Math.max(0, at - 200), at + 80).replace(/>[^<]*</g, ">\u25AB<")
+        .replace(/="[^"]*"/g, (v) => v.includes("\u25AE") ? '="\u25AE"' : '=""').replace(/\p{N}/gu, "9").replace(/\s+/g, " ");
+    };
     const shapes = found.map((s) => "from " + secrets.get(s) + ", " + s.length + " letters, " + s.split(/\s+/).length + " words"
       + (/^[a-z0-9_-]+$/.test(s) ? ", code-like" : /^\p{Lu}/u.test(s) ? ", capitalised" : "")
-      // What is around it in the copy, with every leftover blanked: the copy's own text is made up, so this shows only structure.
-      + ", around it: " + [s, esc(s), escAttr(s)].map((v) => html.indexOf(v)).filter((i) => i >= 0).slice(0, 1)
-        .map((i) => found.reduce((t, f) => t.split(f).join("▮"), html.slice(Math.max(0, i - 140), i + s.length + 60)).replace(/\s+/g, " "))[0]).join("; ");
+      // Its place in the copy as tag and wording names only: every value and text is blanked, and every form of every leftover
+      // is blanked in the whole copy first, so no slice can cut one in half.
+      + ", around it: " + context(s)).join("; ");
     const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) || DRAWING.has(name) ? "" : a);
     const number = (marks.match(/\p{Nd}+(?:[\s\p{Pd}\u2212.\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
     if (left || number) {
