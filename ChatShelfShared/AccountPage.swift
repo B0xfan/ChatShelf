@@ -538,11 +538,19 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         moves = [top.animate({ translate: ahead ? ['100% 0', '0 0'] : ['0 0', '100% 0'] }, timing),
                  low.animate({ translate: ahead ? ['0 0', '-30% 0'] : ['-30% 0', '0 0'] }, timing)];
         if (ahead && to === paneOf(document.getElementById('main'))) moves.push(back.animate({ opacity: [0, 1] }, timing));
-        // John: still choppy. The slide waited for nothing, so its first frames were lost while the next screen was first drawn.
-        // Held at its first frame until that screen has been drawn once (two frames), then played.
-        const these = moves;
+        // John: still choppy, then "loading messages is still choppy". Held at its first frame (the chat still off the screen)
+        // until the next screen stops changing for 3 frames, so WhatsApp draws a chat's messages before it slides in, at most 400 ms.
+        const these = moves, nodes = to.getElementsByTagName('*'), t0 = performance.now();
         these.forEach(a => a.pause());
-        requestAnimationFrame(() => requestAnimationFrame(() => { if (moves === these) these.forEach(a => a.playState === 'paused' && a.play()); }));
+        let count = -1, still = 0;
+        const go = (now) => {
+          if (moves !== these) return;
+          still = nodes.length === count ? still + 1 : 0;
+          count = nodes.length;
+          if (still < 3 && now - t0 < 400) { requestAnimationFrame(go); return; }
+          these.forEach(a => a.playState === 'paused' && a.play());
+        };
+        requestAnimationFrame(go);
         moves[0].onfinish = () => {
           const done = moves;
           moves = [];
