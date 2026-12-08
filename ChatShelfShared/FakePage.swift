@@ -62,7 +62,8 @@ enum FakePage {
           }
           function render(name, list) {
             var log = document.querySelector("#main .log");
-            log.innerHTML = '<div role="row"><span>TODAY</span></div>' + list.map(function (m) { return rowHTML(name, m, chats[name].messages.indexOf(m)); }).join("");
+            log.innerHTML = '<div role="row"><span>TODAY</span></div>' +
+              '<div role="row"><div data-id="3EB0NOTE" data-testid="msg-notification-container"><div data-testid="system_message"><svg><title>ic-lock-filled</title></svg></div></div></div>' + list.map(function (m) { return rowHTML(name, m, chats[name].messages.indexOf(m)); }).join("");
             Array.prototype.forEach.call(log.querySelectorAll(".selectable-text"), function (span, i) {
               span.textContent = list.filter(function (m) { return !m[3]; })[i][1];
             });

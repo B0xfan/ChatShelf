@@ -120,7 +120,10 @@ enum ChatReader {
       const main = document.querySelector("#main");
       if (!main) { return []; }
       const rows = Array.from(main.querySelectorAll('[role="row"]'));
-      return rows.length ? rows : Array.from(main.querySelectorAll("[data-pre-plain-text]"));
+      // WhatsApp's own notices ("messages are end-to-end encrypted", disappearing messages on) carry a message id on the
+      // live page (2026-12-08), so they would pass for an unreadable message from the other side.
+      const notice = (row) => !!row.querySelector('[data-testid="system_message"]') && !row.querySelector('[data-testid="msg-container"]');
+      return rows.length ? rows.filter((row) => !notice(row)) : Array.from(main.querySelectorAll("[data-pre-plain-text]"));
     }
     // WhatsApp's id for the message: "true_<chat>@c.us_<id>" when the account sent it, "false_..." when the other side did.
     function keyOf(row) {
