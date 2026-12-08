@@ -179,7 +179,7 @@ enum PageSnapshot {
     const found = [...secrets.keys()].filter((s) => (markup.includes(s) || markup.includes(esc(s)) || markup.includes(escAttr(s))));
     const left = found.length;
     // Where a leftover sits (never what it says), so a miss can be fixed without the copy leaving the Mac.
-    const where = [...new Set(found.map((s) => ((markup.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text"))].join(", ");
+    const where = [...new Set(found.map((s) => ((markup.match(new RegExp(' ([\\w:-]+)="[^"]*' + escAttr(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || [])[1] || "page text")))].join(", ");
     // Its shape only, never its words: read from where, how long, how many words, and whether it looks like a code name.
     const blank = (t) => found.flatMap((f) => [escAttr(f), esc(f), f]).sort((x, y) => y.length - x.length).reduce((t, f) => t.split(f).join("\u25AE"), t);
     const blanked = blank(markup);
