@@ -335,8 +335,8 @@ enum ChatReader {
       for (const m of list) {
         const jid = /^(?:true|false)_([^_@]+@[a-z.]+)_/.exec(m.key);
         if (jid) {
-          const phone = /^(\d{6,15})@c\.us$/.exec(jid[1]);
-          return { jid: jid[1], number: phone ? "+" + phone[1] : null, isGroup: /@g\.us$/.test(jid[1]) };
+          const phone = /^(\\d{6,15})@c\\.us$/.exec(jid[1]);
+          return { jid: jid[1], number: phone ? "+" + phone[1] : null, isGroup: /@g\\.us$/.test(jid[1]) };
         }
       }
       return { jid: null, number: null, isGroup: null };
