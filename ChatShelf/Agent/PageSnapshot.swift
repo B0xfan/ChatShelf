@@ -39,9 +39,8 @@ enum PageSnapshot {
       "a", "an", "of", "to", "with", "for", "in", "on", "is", "info", "more", "options", "button", "message", "messages", "list", "filter", "reply",
       "true", "false", "none", "auto",
       // The Spanish words of the same buttons, which the iPhone layout also looks for ("Nuevo chat", "Llamada de voz").
-      "nuevo", "nueva", "llamada", "llamadas", "videollamada", "voz", "de", "del", "la", "el", "los", "las", "y", "o", "con", "en", "a", "más",
-      "opciones", "menú", "atrás", "volver", "cerrar", "adjuntar", "enviar", "mensaje", "mensajes", "perfil", "ajustes", "estado", "estados",
-      "comunidades", "canales", "información", "contacto", "grupo", "silenciar", "fijar", "eliminar", "marcar", "como", "leído", "leídos", "no"]));
+      "nuevo", "nueva", "llamada", "llamadas", "videollamada", "voz", "opciones", "menú", "atrás", "volver", "cerrar", "adjuntar", "enviar",
+      "mensaje", "mensajes", "perfil", "ajustes", "comunidades", "canales", "silenciar", "fijar", "eliminar"]));
     const lorem = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua".split(" ");
     const fakeWord = (w) => {
       let s = "";
@@ -52,7 +51,8 @@ enum PageSnapshot {
     // Every digit in words becomes 9, in any script and however it is grouped: times, counts, dates and phone numbers alike.
     const digits = (s) => s.replace(/\p{N}/gu, "9");
     // Sizes, positions and icon shapes need their numbers; no layout number is five digits long.
-    const long = (s) => s.replace(/#[0-9a-f]{3,8}\b|\p{Nd}{5,}/giu, (d) => d[0] === "#" ? d : "9".repeat(d.length));   // colours stay
+    // Colour codes such as #008069 stay, only where a colour goes.
+    const long = (s, colours) => s.replace(/#[0-9a-f]{3,8}\b|\p{Nd}{5,}/giu, (d) => colours && d[0] === "#" ? d : d.replace(/\p{Nd}/gu, "9"));
     const fakeText = (s) => labels.has(s.trim().toLowerCase()) ? s : digits(s).replace(/\p{L}+/gu, fakeWord);
     const fakeWords = (s) => labels.has(s.trim().toLowerCase()) ? s : digits(s).replace(/\p{L}+/gu, (w) => words.has(w.toLowerCase()) ? w : fakeWord(w));
 
@@ -113,9 +113,6 @@ enum PageSnapshot {
     // Kept but for long numbers, and left out of the last check: sizes, positions, icon shapes and WhatsApp's style classes.
     const LAYOUT = new Set(["class", "style", "src", "d", "viewBox", "points", "transform", "width", "height", "x", "y", "x1", "x2", "y1", "y2",
       "cx", "cy", "r", "rx", "ry", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "offset", "tabindex",
-      "stop-color", "gradientUnits", "gradientTransform", "patternUnits", "patternTransform", "clipPathUnits", "maskUnits", "stroke-miterlimit",
-      "stroke-dasharray", "stroke-dashoffset", "font-size", "font-weight", "text-anchor", "dominant-baseline", "color", "fx", "fy", "fr", "dx",
-      "dy", "stdDeviation", "in", "in2", "result", "mode", "values", "enable-background", "color-interpolation-filters",
       "aria-rowindex", "aria-colindex", "aria-rowcount", "aria-colcount", "aria-level", "aria-setsize", "aria-posinset", "colspan", "rowspan"]);
     // Kept but for long numbers: the names WhatsApp's page and styles find things by.
     const NAMES = new Set(["id", "role", "type", "dir", "lang", "name", "rel", "charset", "xmlns", "version", "data-icon", "data-testid", "data-tab",
@@ -124,12 +121,19 @@ enum PageSnapshot {
       "aria-disabled", "aria-haspopup", "aria-pressed", "aria-live", "aria-modal", "aria-autocomplete", "aria-multiline", "aria-current",
       "aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-errormessage", "aria-details",
       "for", "list", "form", "headers"]);
+    // Drawing details of icons, kept like LAYOUT on SVG only. On anything else they are written over, every digit a 9, so the
+    // number check can pass over them everywhere.
+    const DRAWING = new Set(["stop-color", "gradientUnits", "gradientTransform", "patternUnits", "patternTransform", "clipPathUnits", "maskUnits",
+      "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "font-size", "font-weight", "text-anchor", "dominant-baseline", "color", "fx",
+      "fy", "fr", "dx", "dy", "stdDeviation", "in", "in2", "result", "mode", "values", "enable-background", "color-interpolation-filters"]);
+    const COLOURS = new Set(["fill", "stroke", "stop-color", "color"]);
+    const layout = (el, name) => LAYOUT.has(name) || (DRAWING.has(name) && el.namespaceURI === SVG);
     const attr = (el, name, v) => {
       if (/^on/i.test(name) || name === "srcset" || name === "poster") { return null; }
       if (name === "src") { return el.localName === "img" ? (v.startsWith("data:image/svg") ? v : GREY) : null; }
       if (name === "href" || name === "xlink:href") { return v.startsWith("#") ? long(v) : null; }
-      if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none")); }
-      if (LAYOUT.has(name) || NAMES.has(name)) { return long(v); }
+      if (name === "style") { return long(v.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "none"), true); }
+      if (layout(el, name) || NAMES.has(name)) { return long(v, COLOURS.has(name)); }
       // Anything else may hold a name, a number or a message, so it is written over, WhatsApp's own words kept.
       add(v);
       return fakeWords(v);
@@ -167,7 +171,7 @@ enum PageSnapshot {
     // The check before anything leaves the Mac: no text or wording from the page anywhere in the copy, and, outside WhatsApp's
     // styles and layout numbers, no number of five digits or more however it is grouped ("8888-1111", "+506 8888 1111") but 9s.
     const left = [...secrets].filter((s) => html.includes(s) || html.includes(esc(s)) || html.includes(escAttr(s))).length;
-    const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) ? "" : a);
+    const marks = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/ ([\w:-]+)="[^"]*"/g, (a, name) => LAYOUT.has(name) || DRAWING.has(name) ? "" : a);
     const number = (marks.match(/\p{Nd}+(?:[\s\p{Pd}\u2212.\/()+]+\p{Nd}+)*/gu) || []).some((m) => { const d = m.replace(/[^\p{Nd}]/gu, ""); return d.length >= 5 && /[^9]/.test(d); });
     if (left || number) {
       return fail("invalid", "the made-up copy still held " + (left ? left + " name or message" + (left === 1 ? "" : "s") : "a number") + " from the page. Nothing was saved.");
