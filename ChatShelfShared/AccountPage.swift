@@ -203,7 +203,16 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         mode == .real ? origin.protocol == "https" && origin.host == "web.whatsapp.com" : origin.host == FakePage.baseURL.host
     }
 
+    #if os(iOS)
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        Diary.note("\(fakeName): page loading")
+    }
+    #endif
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        #if os(iOS)
+        Diary.note("\(fakeName): page loaded")
+        #endif
         loads += 1
         model?.pageLoaded(accountID, failed: false)
     }
@@ -220,6 +229,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         let error = error as NSError
         // A load cut short (a reload; WebKit error 102 if a turned-away link is ever reported) is not a failure.
         if error.code == NSURLErrorCancelled || (error.domain == "WebKitErrorDomain" && error.code == 102) { return }
+        #if os(iOS)
+        Diary.note("\(fakeName): page failed \(error.domain) \(error.code)")
+        #endif
         model?.pageLoaded(accountID, failed: true)
     }
 
@@ -232,6 +244,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     /// The page's process crashed: load it again once; if it crashes again within a minute, show Try Again instead of looping.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if os(iOS)
+        Diary.note("\(fakeName): page process ended")
+        #endif
         defer { lastCrash = Date() }
         if let lastCrash, Date().timeIntervalSince(lastCrash) < 60 {
             model?.pageLoaded(accountID, failed: true)

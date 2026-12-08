@@ -36,6 +36,10 @@ final class PhoneModel: ObservableObject, PageOwner {
         self.notifier = notifier
         state = file.load()
         notifier.onOpen = { [weak self] id in self?.select(id) }
+        Diary.note("app started")
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            Diary.note("memory warning")
+        }
     }
 
     var accounts: [Account] { state.book.accounts }
@@ -194,6 +198,7 @@ final class PhoneModel: ObservableObject, PageOwner {
     /// Called as Chat Shelf stops being active. Covers at once, since the app switcher shows the app before it
     /// goes to the background; a pause that ends without leaving the app takes the cover off again.
     func leaving(background: Bool) {
+        Diary.note(background ? "left app" : "paused")
         if background, !signedOut.isEmpty { keepRunning() }
         guard state.hideWhenLeaving else { return }
         if background { pauseCover = false } else if !chatsHidden { pauseCover = true }
@@ -201,6 +206,7 @@ final class PhoneModel: ObservableObject, PageOwner {
     }
 
     func cameBack() {
+        Diary.note("came back")
         if pauseCover { chatsHidden = false }
         pauseCover = false
         endKeepRunning()
@@ -232,5 +238,25 @@ final class PhoneModel: ObservableObject, PageOwner {
         guard mode == .test else { return }
         for account in accounts { await remove(account.id) }
         try? FileManager.default.removeItem(at: file.directory)
+    }
+}
+
+/// Real runs only: a few lines of times and event names (no chat text) in the app's Documents folder, to see why
+/// WhatsApp sometimes loads again after coming back to Chat Shelf. Read with `devicectl device copy from`.
+enum Diary {
+    static let file = URL.documentsDirectory.appending(path: "diary.txt")
+
+    static func note(_ event: String) {
+        guard RunMode.current == .real else { return }
+        let line = Date().ISO8601Format() + " " + event + "\n"
+        // Starts over past 100 KB so it never grows without end.
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        if size < 100_000, let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: file)
+        }
     }
 }
