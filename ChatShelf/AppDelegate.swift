@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
             // Only a copy with a window counts: a running self-test or unit-test copy has none.
             .first(where: { $0 != me && $0.activationPolicy == .regular }) {
             if !waitingLinks.isEmpty, let app = other.bundleURL {   // a link that started this copy goes to the running one
-                NSWorkspace.shared.open(waitingLinks, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+                NSWorkspace.shared.open(waitingLinks, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in exit(0) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { exit(0) }
+                return
             }
             other.activate()
             exit(0)
@@ -108,34 +110,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
 
     /// chatshelf://chat?account=…&phone=…&text=… from Playa Pages' admin page: the text goes into that chat's box, never sent.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let model else {
+        guard model != nil else {
             if !RunMode.isUnitTestHost { waitingLinks += urls }
             return
         }
-        // One after another, so two links never switch accounts under each other.
+        linkQueue += urls
+        guard !openingLinks else { return }
+        // One after another, also across separate link events, so two confirmations or two typings never overlap.
+        openingLinks = true
         Task { @MainActor in
-            for url in urls {
-                do {
-                    try await model.openChatLink(url) { account, phone, text in
-                        showWindow()
-                        let alert = NSAlert()
-                        alert.messageText = text.isEmpty ? "Open the chat with \(phone) in \(account)?"
-                            : "Put this message in the chat with \(phone) in \(account)?"
-                        alert.informativeText = text.isEmpty ? "Nothing is typed." : "\(text)\n\nIt is not sent. You check it and press send yourself."
-                        alert.addButton(withTitle: "Open")   // the first button is the default: one press of Return
-                        alert.addButton(withTitle: "Cancel")
-                        let yes = alert.runModal() == .alertFirstButtonReturn
-                        window.makeFirstResponder(nil)   // the page never has the keyboard after a link, so a stray Return sends nothing
-                        return yes
-                    }
-                } catch {
-                    showWindow()
-                    let alert = NSAlert()
-                    alert.messageText = "Chat Shelf didn't open that chat"
-                    alert.informativeText = (error as? AgentError)?.message ?? error.localizedDescription
-                    alert.runModal()
-                }
+            while !linkQueue.isEmpty { await openLink(linkQueue.removeFirst()) }
+            openingLinks = false
+        }
+    }
+
+    private var linkQueue: [URL] = []
+    private var openingLinks = false
+
+    private func openLink(_ url: URL) async {
+        do {
+            try await model.openChatLink(url) { account, phone, text in
+                showWindow()
+                let alert = NSAlert()
+                alert.messageText = text.isEmpty ? "Open the chat with \(phone) in \(account)?"
+                    : "Put this message in the chat with \(phone) in \(account)?"
+                alert.informativeText = text.isEmpty ? "Nothing is typed." : "\(text)\n\nIt is not sent. You check it and press send yourself."
+                alert.addButton(withTitle: "Open")   // the first button is the default: one press of Return
+                alert.addButton(withTitle: "Cancel")
+                let yes = alert.runModal() == .alertFirstButtonReturn
+                window.makeFirstResponder(nil)   // the page never has the keyboard after a link, so a stray Return sends nothing
+                return yes
             }
+        } catch {
+            showWindow()
+            let alert = NSAlert()
+            alert.messageText = "Chat Shelf didn't open that chat"
+            alert.informativeText = (error as? AgentError)?.message ?? error.localizedDescription
+            alert.runModal()
         }
     }
 

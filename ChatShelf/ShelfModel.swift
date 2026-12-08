@@ -330,14 +330,16 @@ final class ShelfModel: ObservableObject {
             throw AgentError.notFound(named.count > 1 ? "Chat Shelf has more than one account named \(Self.linkAccount). Nothing was opened."
                 : "Chat Shelf links only open the \(Self.linkAccount) account, and this one asked for \"\(link.account)\". Nothing was opened.")
         }
-        let phone = DraftQueue.phone("+" + link.phone)
-        guard confirm(account.name, phone, link.text) else {
+        let phone = DraftQueue.phone("+" + link.phone), text = Self.cleanReply(link.text)   // John approves exactly what is typed
+        guard confirm(account.name, phone, text) else {
             log("Cancelled a link to \(phone)", account.name)
             return false
         }
-        log(link.text.isEmpty ? "Opened the chat with \(phone) from a link" : "Typed a message into \(phone) from a link, not sent", account.name)
         // A link that opens Chat Shelf gives WhatsApp up to a minute to load.
-        return await replyFromNotification(link.text, chat: "+" + link.phone, in: account.id, waiting: 60, byJohn: false)
+        let done = await replyFromNotification(text, chat: "+" + link.phone, in: account.id, waiting: 60, byJohn: false)
+        log(text.isEmpty ? (done ? "Opened the chat with \(phone) from a link" : "Couldn't open the chat with \(phone) from a link")
+            : (done ? "Typed a message into \(phone) from a link, not sent" : "Couldn't type a link's message into \(phone)"), account.name)
+        return done
     }
 
     // MARK: Agents waiting for a message

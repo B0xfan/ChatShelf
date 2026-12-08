@@ -51,7 +51,9 @@ final class AccountLookTests: XCTestCase {
                     "chatshelf://chat?account=Playa%20Pages&phone=123&text=Hi",               // too short
                     "chatshelf://chat?phone=50687349268&text=Hi",                             // no account
                     "chatshelf://send?account=Playa%20Pages&phone=50687349268&text=Hi",
-                    "https://chat?account=Playa%20Pages&phone=50687349268&text=Hi"] {
+                    "https://chat?account=Playa%20Pages&phone=50687349268&text=Hi",
+                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=50%25off%ZZ",  // broken encoding: refused, not emptied
+                    "chatshelf://chat?account=Playa%20Pages&phone=50687349268&text=" + String(repeating: "a", count: 2001)] {
             XCTAssertNil(WebAddress.chatLink(URL(string: bad)!), bad)
         }
     }

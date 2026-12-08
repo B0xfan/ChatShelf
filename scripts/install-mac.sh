@@ -35,6 +35,6 @@ mv "$NEW" "$LIVE" || { mv "$BACKUP" "$LIVE"; echo "swap failed; the old app is b
 # Only the live app answers chatshelf:// links, never a backup (which would quit at once, as a second copy).
 LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 "$LSREG" -u "$BACKUP" 2>/dev/null || true
-"$LSREG" -f "$LIVE"
+"$LSREG" -f "$LIVE" || echo "warning: macOS did not take the chatshelf:// links for the new app"
 open "$LIVE"
 echo "installed; old app kept at $BACKUP"

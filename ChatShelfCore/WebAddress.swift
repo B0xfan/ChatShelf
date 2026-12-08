@@ -24,12 +24,13 @@ enum WebAddress {
         guard url.scheme?.lowercased() == "chatshelf", url.host?.lowercased() == "chat",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems else { return nil }
         // Form encoding writes a space as "+" (a real plus is %2B), so both encodings read the same.
-        func value(_ name: String) -> String {
-            (items.first { $0.name == name }?.value ?? "").replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? ""
+        // Nil (the link is refused) for a value that isn't valid percent-encoding.
+        func value(_ name: String) -> String? {
+            (items.first { $0.name == name }?.value ?? "").replacingOccurrences(of: "+", with: " ").removingPercentEncoding
         }
-        let account = value("account"), phone = value("phone"), raw = value("text")
+        guard let account = value("account"), let phone = value("phone"), let raw = value("text") else { return nil }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : raw  // no text: only open the chat
-        guard !account.isEmpty, text.count <= 4096,
+        guard !account.isEmpty, text.count <= 2000,
               phone.allSatisfy({ $0.isASCII && $0.isNumber }), let digits = phoneDigits("+" + phone) else { return nil }
         return (account, digits, text)
     }
