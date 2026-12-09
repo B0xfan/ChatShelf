@@ -627,15 +627,20 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       // John, 2026-12-09: a small "Get WhatsApp for Mac" pop-out showed at the bottom as a chat opened. It has no place in an
       // iPhone app, so the smallest box around that offer goes. Only looked for around the columns, in the list's column outside
       // the chats, and in the welcome panel while no chat is open: never in a chat, the list, a drawer or a side panel.
-      const offerText = /\b(for|para)\s+mac\b/i;
+      const offerText = /\b(for|para)\s+mac/i;
       const offer = ".//text()[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ\u00a0', 'abcdefghijklmnopqrstuvwxyz '), 'for mac')" +
-        " or contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ\u00a0', 'abcdefghijklmnopqrstuvwxyz '), 'para mac')]";
+        " or contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ\u00a0', 'abcdefghijklmnopqrstuvwxyz '), 'para mac')]" +
+        // People's own words (a photo's caption, a search result) are never an offer.
+        "[not(ancestor::*[contains(@class, 'selectable-text') or contains(@class, 'copyable-text')])]";
       const small = (e) => e && e !== document.body && e !== row && e.parentElement !== row && e.textContent.length < 160
         && !e.querySelector('#main, #pane-side, [data-cs-row]');
+      const unhide = () => { for (const e of document.querySelectorAll('[data-cs-ad]')) if (!small(e) || !offerText.test(e.textContent)) e.removeAttribute('data-cs-ad'); };
+      // Text changed in place (as WhatsApp reuses a toast) is not a change the page watcher sees, so marked boxes are looked at each second too.
+      setInterval(() => { if (on && !document.hidden && document.querySelector('[data-cs-ad]')) unhide(); }, 1000);
       const hideOffers = () => {
         if (!row || !row.isConnected) return;
         // WhatsApp reuses boxes (a toast's, a row's): one no longer holding the offer shows again.
-        for (const e of document.querySelectorAll('[data-cs-ad]')) if (!small(e) || !offerText.test(e.textContent)) e.removeAttribute('data-cs-ad');
+        unhide();
         const main = document.getElementById('main');
         for (let n = document.getElementById('pane-side'); n && n.parentElement && n !== document.body; n = n.parentElement) {
           const kids = [...n.parentElement.children];
@@ -645,7 +650,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             for (let i = 0; i < found.snapshotLength; i++) {
               let box = found.snapshotItem(i).parentElement;
               while (small(box) && !/WhatsApp/i.test(box.textContent)) box = box.parentElement;
-              while (small(box) && small(box.parentElement)) box = box.parentElement;
+              // Grown only up to the offer's own button: a layer WhatsApp shares with its other toasts and dialogs stays.
+              while (small(box) && small(box.parentElement) && !box.querySelector('button, [role=button], a')) box = box.parentElement;
               if (small(box) && /WhatsApp/i.test(box.textContent) && !box.hasAttribute('data-cs-ad')) box.setAttribute('data-cs-ad', '');
             }
           }
