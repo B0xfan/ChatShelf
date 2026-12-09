@@ -634,9 +634,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         "[not(ancestor::*[contains(@class, 'selectable-text') or contains(@class, 'copyable-text')])]";
       const small = (e) => e && e !== document.body && e !== row && e.parentElement !== row && e.textContent.length < 160
         && !e.querySelector('#main, #pane-side, [data-cs-row]');
-      const unhide = () => { for (const e of document.querySelectorAll('[data-cs-ad]')) if (!small(e) || !offerText.test(e.textContent)) e.removeAttribute('data-cs-ad'); };
-      // Text changed in place (as WhatsApp reuses a toast) is not a change the page watcher sees, so marked boxes are looked at each second too.
-      setInterval(() => { if (on && !document.hidden && document.querySelector('[data-cs-ad]')) unhide(); }, 1000);
+      // A hidden box keeps the words it held: once it holds anything else (WhatsApp reuses a toast's box) it shows again.
+      const unhide = () => { for (const e of document.querySelectorAll('[data-cs-ad]')) if (!small(e) || e.textContent !== e.getAttribute('data-cs-ad')) e.removeAttribute('data-cs-ad'); };
       const hideOffers = () => {
         if (!row || !row.isConnected) return;
         // WhatsApp reuses boxes (a toast's, a row's): one no longer holding the offer shows again.
@@ -650,9 +649,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             for (let i = 0; i < found.snapshotLength; i++) {
               let box = found.snapshotItem(i).parentElement;
               while (small(box) && !/WhatsApp/i.test(box.textContent)) box = box.parentElement;
-              // Grown only up to the offer's own button: a layer WhatsApp shares with its other toasts and dialogs stays.
-              while (small(box) && small(box.parentElement) && !box.querySelector('button, [role=button], a')) box = box.parentElement;
-              if (small(box) && /WhatsApp/i.test(box.textContent) && !box.hasAttribute('data-cs-ad')) box.setAttribute('data-cs-ad', '');
+              // Grown up to the offer's own button, then through boxes holding nothing else: John, 2026-12-09, its blank frame left
+              // behind still took room and pushed the screen up. A layer WhatsApp shares with other notices holds their words too, so it stays.
+              while (small(box) && small(box.parentElement) && (!box.querySelector('button, [role=button], a') || box.parentElement.textContent === box.textContent)) box = box.parentElement;
+              if (small(box) && /WhatsApp/i.test(box.textContent) && !box.hasAttribute('data-cs-ad')) box.setAttribute('data-cs-ad', box.textContent);
             }
           }
         }
@@ -727,8 +727,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           setTimeout(() => { if (closedAt < at && document.getElementById('main')) setView('chat'); }, 400);
         }
       }, true);
-      new MutationObserver(() => { if (on && !queued) { queued = true; setTimeout(tick, 60); } })
-        .observe(document.body, { childList: true, subtree: true });
+      // The offer goes before the page is drawn: hidden 60 ms later it had already pushed the screen up (John, 2026-12-09).
+      // Text changed in place counts too, as WhatsApp reuses a toast's box for other news.
+      new MutationObserver(() => { if (!on || document.hidden) return; hideOffers(); if (!queued) { queued = true; setTimeout(tick, 60); } })
+        .observe(document.body, { childList: true, subtree: true, characterData: true });
       // Accounts not on screen skip the work above and catch up when shown.
       document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
       // A width change (computer width for the search, phone width after) is searched again without waiting for a page change.
