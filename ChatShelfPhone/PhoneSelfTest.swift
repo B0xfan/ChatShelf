@@ -158,11 +158,18 @@ enum PhoneSelfTest {
         await js(model.pages[shop.id], "document.querySelector('#cs-offer span').firstChild.data = 'Chat archived'; document.querySelector('#cs-offer button').firstChild.data = 'Undo'")
         check("the box shows again once it holds something else", await pageBecomes("getComputedStyle(document.getElementById('cs-frame')).display !== 'none' && getComputedStyle(document.getElementById('cs-offer')).display !== 'none'"))
         await js(model.pages[shop.id], "document.getElementById('cs-toasts').remove()")
+        // Chat Shelf's title and account bar float over the list: room is left for them in the page's units (points / 1.25).
+        model.pages[shop.id]?.setCover(top: 100, bottom: 72)
+        check("the list leaves room under Chat Shelf's title and account bar",
+              await pageBecomes("(() => { const s = getComputedStyle(document.getElementById('pane-side').closest('[data-cs-list]')); return s.paddingTop === '80px' && s.paddingBottom === '57.6px' })()"))
+        let listHeight = model.pages[shop.id]?.webView.bounds.height
         await tap("#pane-side [role=listitem] span[title]")
         // WhatsApp puts the cursor in the message box while the chat is still off to the right; on John's phone that scrolled the chat 64 points left.
         // The cursor is put there in the same moment the slide is seen.
         check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.getElementById('pane-side').closest('[data-cs-leave=under]') && (document.querySelector('#main footer [contenteditable]').focus(), true)"))
         check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
+        check("the page keeps its size as a chat opens, so nothing rides up", model.pages[shop.id]?.webView.bounds.height == listHeight)
+        check("a chat leaves no room for Chat Shelf's title", await page("getComputedStyle(document.getElementById('main').closest('[data-cs-pane]')).paddingTop === '0px'"))
         check("the open chat lines up with the screen after the slide", await pageBecomes("!document.querySelector('[data-cs-leave]') && Math.abs(document.getElementById('main').getBoundingClientRect().left - document.querySelector('[data-cs-row]').getBoundingClientRect().left) < 1"))
         check("the open chat replaces the list once the slide ends",
               await pageBecomes("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))

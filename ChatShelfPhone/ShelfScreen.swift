@@ -47,38 +47,18 @@ struct PhoneRoot: View {
 struct ShelfScreen: View {
     @ObservedObject var model: PhoneModel
     let account: Account
+    @State private var titleHeight: CGFloat = 0
+    @State private var barHeight: CGFloat = 0
 
     var body: some View {
         let chatOpen = model.openChats.contains(account.id) && !model.chatsHidden && !model.failedLoads.contains(account.id)
         let signingIn = model.signedOut.contains(account.id)
+        // John's 2026-12-09 recording: as a chat opened, the page grew into the room the title and the bar left, so the list rode up,
+        // a grey strip showed at the bottom and the message box dropped into place. Signed in, they float over the page instead,
+        // which leaves room for them under the list, so the page is never resized. The sign-in page keeps its own room.
+        let floating = !signingIn
         VStack(spacing: 0) {
-            if !chatOpen {
-                HStack(spacing: 10) {
-                    PageMenu(model: model, account: account)
-                    Spacer()
-                    QuietButton(model: model)
-                    Button { model.newChat(account.id) } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(PhoneTheme.tint, in: Circle())
-                    }
-                    .disabled(signingIn || model.chatsHidden)
-                    .accessibilityLabel("New chat")
-                }
-                .padding(.horizontal, 16)
-                Text(account.name)
-                    .font(.largeTitle.bold())
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-                if signingIn && !model.chatsHidden { SignInHelp() }
-            }
-
+            if !floating { title(signingIn: signingIn) }
             PageHost(webViews: model.accounts.map { model.page(for: $0).webView }, selected: model.page(for: account).webView)
                 .overlay {
                     if model.chatsHidden {
@@ -89,15 +69,62 @@ struct ShelfScreen: View {
                                     button: "Try Again") { model.pages[account.id]?.load() }
                     }
                 }
+                .overlay(alignment: .top) {
+                    if floating && !chatOpen {
+                        title(signingIn: false).background(Color(.systemBackground))
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if floating && !chatOpen {
+                        AccountBar(model: model).frame(maxWidth: .infinity).background(Color(.systemBackground))
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                    }
+                }
         }
         // WhatsApp's page ends above the account bar, so the last chats, its drawers and the sign-in page stay reachable.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !chatOpen { AccountBar(model: model) }
+            if !floating && !chatOpen { AccountBar(model: model) }
+        }
+        // Every account's page, so one switched to is already laid out with the room.
+        .task(id: "\(titleHeight) \(barHeight) \(model.accounts.count)") {
+            guard titleHeight > 0 else { return }
+            for other in model.accounts { model.page(for: other).setCover(top: titleHeight, bottom: barHeight) }
         }
         // An open chat's colour behind the clock and the home bar, not white strips (John's 8:28 screenshot).
         .background((chatOpen ? PhoneTheme.chatBackground : Color(.systemBackground)).ignoresSafeArea())
-        // Chat Shelf's title and account bar went in one step as a chat slid in, so the page jumped: they move with the slide.
+        // Chat Shelf's title and account bar fade as the chat slides in over the list.
         .animation(.smooth(duration: 0.35), value: chatOpen)
+    }
+
+    /// Chat Shelf's buttons and the account's name, above WhatsApp's chat list.
+    private func title(signingIn: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                PageMenu(model: model, account: account)
+                Spacer()
+                QuietButton(model: model)
+                Button { model.newChat(account.id) } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(PhoneTheme.tint, in: Circle())
+                }
+                .disabled(signingIn || model.chatsHidden)
+                .accessibilityLabel("New chat")
+            }
+            .padding(.horizontal, 16)
+            Text(account.name)
+                .font(.largeTitle.bold())
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+                .accessibilityAddTraits(.isHeader)
+            if signingIn && !model.chatsHidden { SignInHelp() }
+        }
     }
 }
 

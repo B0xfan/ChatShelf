@@ -53,6 +53,18 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         WKUserScript(source: "window.csPhone = '\(phoneViewport(phoneScale(zoom)))'", injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }
     private var signedIn = false
+    /// Points Chat Shelf's title and account bar cover at the top and bottom of the page while the list shows.
+    private var cover = (top: 0.0, bottom: 0.0)
+    func setCover(top: Double, bottom: Double) {
+        guard cover != (top, bottom) else { return }
+        cover = (top, bottom)
+        sendCover()
+    }
+    /// In the page's own units, which are points divided by its scale.
+    private func sendCover() {
+        let scale = Self.phoneScale(zoom)
+        webView.evaluateJavaScript("window.chatShelfCover && chatShelfCover(\(cover.top / scale), \(cover.bottom / scale))")
+    }
     #endif
 
     init(account: Account, mode: RunMode, model: PageOwner, fakeUnread: Int = 0) {
@@ -138,7 +150,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         self.zoom = zoom
         #if os(iOS)
         webView.pageZoom = signedIn ? 1 : zoom
-        if signedIn { webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(true, '\(Self.phoneViewport(Self.phoneScale(zoom)))')") }
+        if signedIn { webView.evaluateJavaScript("window.chatShelfPhone && chatShelfPhone(true, '\(Self.phoneViewport(Self.phoneScale(zoom)))')"); sendCover() }
         #else
         webView.pageZoom = zoom
         #endif
@@ -337,6 +349,10 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       // The screen's width as it is turned now (iPhone's screen.width is always the upright width).
       const desk = () => 'width=1024, maximum-scale=' + Math.ceil((matchMedia('(orientation: landscape)').matches ? Math.max : Math.min)(screen.width, screen.height) / 1024 * 1000) / 1000;
       const send = (m) => { try { window.webkit.messageHandlers.chatShelf.postMessage(m); } catch (e) {} };
+      // Whether Chat Shelf was told a chat is open (its title and account bar then go).
+      let told = false;
+      const tell = (chat) => { if (chat !== told) { told = chat; send({ type: 'view', chat }); } };
+      window.chatShelfCover = (top, bottom) => { html.style.setProperty('--cs-top', top + 'px'); html.style.setProperty('--cs-bottom', bottom + 'px'); };
       const fit = () => {
         const tags = [...document.querySelectorAll('meta[name=viewport]')];
         if (!tags.length) { const tag = document.createElement('meta'); tag.name = 'viewport'; document.head.appendChild(tag); tags.push(tag); }
@@ -368,6 +384,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         /* At computer width the drawer sits right of WhatsApp's icon strip (64 in) and at most 45% wide. */
         html.cs-one [data-cs-drawer] > div, html.cs-one [data-cs-drawer] [data-cs-fill] { margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; max-width: none !important; min-width: 0 !important; }
         html.cs-one [data-cs-drawer] [data-cs-fill=row] { flex: 0 0 100% !important; }
+        /* Chat Shelf's title and account bar float over the list and its drawers: room is left for them, so the page keeps one size. */
+        html.cs-one [data-cs-list], html.cs-one [data-cs-drawer] { box-sizing: border-box !important; padding-top: var(--cs-top, 0px) !important;
+          padding-bottom: var(--cs-bottom, 0px) !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
@@ -479,7 +498,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           if (n.matches('[role=grid], [role=list]')) break;
         }
         const keep = panel || chat || drawer || list;
+        if (list && !list.hasAttribute('data-cs-list')) list.setAttribute('data-cs-list', '');
         if (keep !== shown) slide(keep);
+        if (view === 'chat' && !moves.length) tell(true);
         // Marks are only written when missing: WhatsApp's page changes many times a second.
         for (const c of row.children) {
           const [add, drop] = c === keep || c === leaving ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
@@ -558,7 +579,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // so WhatsApp draws the messages before the chat slides in. At most 400 ms, on a timer too (a page off screen gets no frames).
         const these = moves, opening = ahead && to === paneOf(document.getElementById('main')), rows = to.querySelectorAll.bind(to, '[role=row]');
         these.forEach(a => a.pause());
-        const start = () => { if (moves === these) these.forEach(a => a.playState === 'paused' && a.play()); };
+        // Chat Shelf's title and bar fade as the chat starts to slide in, not while it still waits off the screen.
+        const start = () => { if (moves === these) { these.forEach(a => a.playState === 'paused' && a.play()); if (opening && view === 'chat') tell(true); } };
         const limit = setTimeout(start, 400);
         let count = -1, still = 0, frames = 0;
         const go = () => {
@@ -585,7 +607,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         view = next;
         html.classList.toggle('cs-chat', view === 'chat');
         mark();
-        if (changed) send({ type: 'view', chat: view === 'chat' });
+        // A chat being opened is told once it slides in (mark and slide).
+        if (changed && view === 'list') tell(false);
       };
       const chatKey = (main) => {
         const name = main && main.querySelector('header span[title], header span[dir="auto"]');
@@ -682,7 +705,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         } else if (!signedIn && on) {
           on = false;
           html.classList.remove('cs-one', 'cs-chat', 'cs-panel', 'cs-search');
-          if (view !== 'list') { view = 'list'; send({ type: 'view', chat: false }); }
+          if (view !== 'list') { view = 'list'; tell(false); }
         }
         want = signedIn && row ? phone : desk();
         fit();
