@@ -56,23 +56,31 @@ struct ShelfScreen: View {
         // John's 2026-12-09 recording: as a chat opened, the page grew into the room the title and the bar left, so the list rode up,
         // a grey strip showed at the bottom and the message box dropped into place. Signed in, they float over the page instead,
         // which leaves room for them under the list, so the page is never resized. The sign-in page keeps its own room.
-        let floating = !signingIn
+        // A page that fell back to computer width has no room left for them, so they sit above and below it.
+        let floating = !signingIn && !model.wideLayouts.contains(account.id)
         VStack(spacing: 0) {
             if !floating { title(signingIn: signingIn) }
             PageHost(webViews: model.accounts.map { model.page(for: $0).webView }, selected: model.page(for: account).webView)
                 .overlay {
-                    if model.chatsHidden {
-                        PageMessage(title: "Chats hidden", button: "Show Chats") { model.chatsHidden = false }
-                    } else if model.failedLoads.contains(account.id) {
-                        PageMessage(title: "\(account.name) couldn't load WhatsApp",
-                                    text: "Check that the iPhone is online, then try again.",
-                                    button: "Try Again") { model.pages[account.id]?.load() }
+                    Group {
+                        if model.chatsHidden {
+                            PageMessage(title: "Chats hidden", button: "Show Chats") { model.chatsHidden = false }
+                        } else if model.failedLoads.contains(account.id) {
+                            PageMessage(title: "\(account.name) couldn't load WhatsApp",
+                                        text: "Check that the iPhone is online, then try again.",
+                                        button: "Try Again") { model.pages[account.id]?.load() }
+                        }
                     }
+                    // Centred between the floating title and bar, so large text never runs under them.
+                    .padding(.top, floating && !chatOpen ? titleHeight : 0)
+                    .padding(.bottom, floating && !chatOpen ? barHeight : 0)
                 }
+                // VoiceOver reads the title before WhatsApp's page and the bar after it, as when they sat above and below it.
                 .overlay(alignment: .top) {
                     if floating && !chatOpen {
                         title(signingIn: false).background(Color(.systemBackground))
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
+                            .accessibilitySortPriority(1)
                     }
                 }
                 .overlay(alignment: .bottom) {

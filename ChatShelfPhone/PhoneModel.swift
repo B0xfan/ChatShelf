@@ -14,6 +14,8 @@ final class PhoneModel: ObservableObject, PageOwner {
     @Published private(set) var signedOut: Set<UUID> = []
     /// Accounts whose page shows an open chat (full screen, no account bar) rather than the chat list.
     @Published private(set) var openChats: Set<UUID> = []
+    /// Accounts whose page fell back to computer width: Chat Shelf's title and bar sit above and below it instead of over it.
+    @Published private(set) var wideLayouts: Set<UUID> = []
     @Published var chatsHidden = false
     @Published var sheet: Sheet?
     @Published var renaming: Account?
@@ -119,6 +121,7 @@ final class PhoneModel: ObservableObject, PageOwner {
         failedLoads.remove(id)
         signedOut.remove(id)
         openChats.remove(id)
+        wideLayouts.remove(id)
         state.pendingStoreRemovals.append(account.dataStoreID)
         save()
         await removeStore(account.dataStoreID)
@@ -160,6 +163,11 @@ final class PhoneModel: ObservableObject, PageOwner {
     func setChatOpen(_ open: Bool, for id: UUID) {
         guard state.book.account(id) != nil, openChats.contains(id) != open else { return }
         if open { openChats.insert(id) } else { openChats.remove(id) }
+    }
+
+    func setWideLayout(_ wide: Bool, for id: UUID) {
+        guard state.book.account(id) != nil, wideLayouts.contains(id) != wide else { return }
+        if wide { wideLayouts.insert(id) } else { wideLayouts.remove(id) }
     }
 
     /// Accounts seen signed in since launch.

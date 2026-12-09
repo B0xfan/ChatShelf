@@ -15,10 +15,13 @@ protocol PageOwner: AnyObject {
     func pageLoaded(_ id: UUID, failed: Bool)
     /// iPhone only: the page switched between the chat list and an open chat.
     func setChatOpen(_ open: Bool, for id: UUID)
+    /// iPhone only: the page fell back to computer width because WhatsApp's columns were lost.
+    func setWideLayout(_ wide: Bool, for id: UUID)
 }
 
 extension PageOwner {
     func setChatOpen(_ open: Bool, for id: UUID) {}
+    func setWideLayout(_ wide: Bool, for id: UUID) {}
 }
 
 /// One account's WhatsApp Web page, in its own WebKit data store.
@@ -54,7 +57,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
     private var signedIn = false
     /// Points Chat Shelf's title and account bar cover at the top and bottom of the page while the list shows.
-    private var cover = (top: 0.0, bottom: 0.0)
+    private(set) var cover = (top: 0.0, bottom: 0.0)
     func setCover(top: Double, bottom: Double) {
         guard cover != (top, bottom) else { return }
         cover = (top, bottom)
@@ -180,6 +183,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             #endif
         } else if let report = message.body as? [String: Any], report["type"] as? String == "view", let open = report["chat"] as? Bool {
             model?.setChatOpen(open, for: accountID)
+        } else if let report = message.body as? [String: Any], report["type"] as? String == "layout", let wide = report["wide"] as? Bool {
+            model?.setWideLayout(wide, for: accountID)
         } else if let notice = WebNotification(body: message.body) {
             model?.pageNotified(notice, from: accountID)
         }
@@ -352,6 +357,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       // Whether Chat Shelf was told a chat is open (its title and account bar then go).
       let told = false;
       const tell = (chat) => { if (chat !== told) { told = chat; send({ type: 'view', chat }); } };
+      // Whether the page shows at computer width because the columns were lost: Chat Shelf's title and bar then stop floating over it.
+      let toldWide = null;   // a reloaded page tells it afresh
+      const tellWide = (wide) => { if (wide !== toldWide) { toldWide = wide; send({ type: 'layout', wide }); } };
       window.chatShelfCover = (top, bottom) => { html.style.setProperty('--cs-top', top + 'px'); html.style.setProperty('--cs-bottom', bottom + 'px'); };
       const fit = () => {
         const tags = [...document.querySelectorAll('meta[name=viewport]')];
@@ -387,6 +395,11 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         /* Chat Shelf's title and account bar float over the list and its drawers: room is left for them, so the page keeps one size. */
         html.cs-one [data-cs-list], html.cs-one [data-cs-drawer] { box-sizing: border-box !important; padding-top: var(--cs-top, 0px) !important;
           padding-bottom: var(--cs-bottom, 0px) !important; }
+        /* WhatsApp's notices show along the bottom over every screen, above Chat Shelf's account bar while it shows. */
+        html.cs-one [data-cs-row] > #wds-toast-container { position: absolute !important; inset: auto 0 0 0 !important; margin: 0 !important;
+          width: auto !important; max-width: none !important; height: auto !important; z-index: 3 !important; pointer-events: none !important; }
+        html.cs-one [data-cs-row] > #wds-toast-container > * { pointer-events: auto !important; }
+        html.cs-one:not(.cs-chat) [data-cs-row] > #wds-toast-container { translate: 0 calc(-1 * var(--cs-bottom, 0px)) !important; }
         html.cs-one #pane-side [data-cs-name] { font-weight: 600 !important; }
         /* Measured on John's phone: each message row kept WhatsApp's computer gutters (62 points left, 57 right, 233 of 352 left for
            the message) and a GIF's 336-wide box ran off the screen. Gutters as in the WhatsApp app (room for the bubble's tail);
@@ -464,6 +477,9 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         }
         return row;
       };
+      // Measured on John's phone (2026-12-08 layout report): WhatsApp's notices ("Chat archived · Undo") sit in a layer of their own in
+      // the row, next to the screens. It is not a screen, so it is never hidden or shown full screen with them.
+      const isNotices = (c) => c.id === 'wds-toast-container';
       const paneOf = (el) => { while (el && el.parentElement !== row) el = el.parentElement; return el; };
       // Measured on John's phone: Archived (like Starred) opens in a box before the list's. It holds something only while open;
       // WhatsApp's own back arrow in it empties it again.
@@ -479,11 +495,14 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // Only briefly: if the search fails the page shows at computer width rather than staying blank.
         html.classList.toggle('cs-search', on && !found && Date.now() - onAt < 3000);
         if (want !== width) { want = width; fit(); }
-        if (!found) return;
+        // Not while the page is still blank for the first search.
+        tellWide(on && !found && !html.classList.contains('cs-search'));
+        // At computer width nothing slides, so an opened chat is told at once.
+        if (!found) { tell(view === 'chat'); return; }
         if (view === 'chat' && !main) { setView('list'); return; }
         const list = paneOf(side), chat = view === 'chat' ? paneOf(main) : null;
         // A panel WhatsApp opens beside the chat (contact info, search, media) shows full screen; its own close button ends it.
-        const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => c.childElementCount && c.textContent.trim());
+        const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => !isNotices(c) && c.childElementCount && c.textContent.trim());
         html.classList.toggle('cs-panel', !!panel);
         // An open drawer shows full screen.
         const drawer = !chat && drawerOf();
@@ -503,6 +522,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         if (view === 'chat' && !moves.length) tell(true);
         // Marks are only written when missing: WhatsApp's page changes many times a second.
         for (const c of row.children) {
+          if (isNotices(c)) continue;
           const [add, drop] = c === keep || c === leaving ? ['data-cs-pane', 'data-cs-off'] : ['data-cs-off', 'data-cs-pane'];
           if (!c.hasAttribute(add)) c.setAttribute(add, '');
           if (c.hasAttribute(drop)) c.removeAttribute(drop);
@@ -559,6 +579,8 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           leaving = from;
           from.setAttribute('data-cs-leave', flip);
           moves.forEach(a => a.reverse());
+          // Back, then another chat before the list had slid in: that chat is now coming in, so the title and bar go.
+          if (view === 'chat') tell(true);
           return;
         }
         moves.forEach(a => a.cancel()); moves = [];
@@ -706,6 +728,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
           on = false;
           html.classList.remove('cs-one', 'cs-chat', 'cs-panel', 'cs-search');
           if (view !== 'list') { view = 'list'; tell(false); }
+          tellWide(false);
         }
         want = signedIn && row ? phone : desk();
         fit();

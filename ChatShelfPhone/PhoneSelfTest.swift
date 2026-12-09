@@ -159,9 +159,16 @@ enum PhoneSelfTest {
         check("the box shows again once it holds something else", await pageBecomes("getComputedStyle(document.getElementById('cs-frame')).display !== 'none' && getComputedStyle(document.getElementById('cs-offer')).display !== 'none'"))
         await js(model.pages[shop.id], "document.getElementById('cs-toasts').remove()")
         // Chat Shelf's title and account bar float over the list: room is left for them in the page's units (points / 1.25).
+        let realCover = model.pages[shop.id]?.cover ?? (top: 0, bottom: 0)
         model.pages[shop.id]?.setCover(top: 100, bottom: 72)
         check("the list leaves room under Chat Shelf's title and account bar",
               await pageBecomes("(() => { const s = getComputedStyle(document.getElementById('pane-side').closest('[data-cs-list]')); return s.paddingTop === '80px' && s.paddingBottom === '57.6px' })()"))
+        // As on John's phone: WhatsApp's notices layer sits in the row after the screens, 64 in from the left.
+        await js(model.pages[shop.id], "document.querySelector('[data-cs-row]').insertAdjacentHTML('beforeend', '<div id=wds-toast-container style=\\'margin-left:64px\\'><div id=cs-note style=\\'height:40px\\'>Chat archived <button>Undo</button></div></div>')")
+        check("WhatsApp's notices, like Chat archived, show above the account bar",
+              await pageBecomes("(() => { const t = document.getElementById('wds-toast-container'), r = document.getElementById('cs-note').getBoundingClientRect(); return !t.hasAttribute('data-cs-off') && !t.hasAttribute('data-cs-pane') && getComputedStyle(document.getElementById('cs-note')).visibility === 'visible' && r.left < 1 && r.height > 0 && Math.abs(r.bottom - (innerHeight - 57.6)) < 1 })()"))
+        check("a notice leaves the chat list showing", await page("document.getElementById('pane-side').closest('[data-cs-row] > *').hasAttribute('data-cs-pane')"))
+        await js(model.pages[shop.id], "document.getElementById('wds-toast-container').remove()")
         let listHeight = model.pages[shop.id]?.webView.bounds.height
         await tap("#pane-side [role=listitem] span[title]")
         // WhatsApp puts the cursor in the message box while the chat is still off to the right; on John's phone that scrolled the chat 64 points left.
@@ -201,6 +208,7 @@ enum PhoneSelfTest {
         try? await Task.sleep(nanoseconds: 600_000_000)
         let listBack = await page("document.getElementById('pane-side').hasAttribute('data-cs-pane') && !document.documentElement.classList.contains('cs-chat')")
         check("the list shows again", listBack)
+        model.pages[shop.id]?.setCover(top: realCover.top, bottom: realCover.bottom)
         if !listBack { print("SELFTEST state:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("document.documentElement.className + ' | side: ' + [...document.getElementById('pane-side').attributes].map(a => a.name).join(' ')")) ?? "none") }
         check("New chat without WhatsApp's button does nothing", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("chatShelfNewChat()")) as? Bool == false)
 
