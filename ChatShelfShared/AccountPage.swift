@@ -351,7 +351,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
            hides what sticks out, had been scrolled sideways. Clipped instead, it cannot be scrolled at all. */
         html.cs-one [data-cs-row] { display: block !important; width: 100% !important; min-width: 0 !important; position: relative !important;
           overflow: clip !important; }
-        html.cs-one [data-cs-hide] { display: none !important; }
+        html.cs-one [data-cs-hide], html.cs-one [data-cs-ad] { display: none !important; }
         /* The side not shown keeps its size, so WhatsApp can scroll a chat to its newest message while it opens. */
         html.cs-one [data-cs-off] { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important;
           min-width: 0 !important; transform: none !important; visibility: hidden !important; pointer-events: none !important; z-index: 0 !important; }
@@ -624,9 +624,24 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         };
         closing = setTimeout(shut, moves.length ? slideMs : 0);
       };
+      // John, 2026-12-09: a small "Get WhatsApp for Mac" pop-out showed at the bottom as a chat opened. It has no place in an
+      // iPhone app, so the smallest box around that offer goes, wherever WhatsApp puts it. Messages and the list are left alone.
+      const offer = "//text()[contains(., 'for Mac') or contains(., 'para Mac')][not(ancestor::*[@id='main' or @id='pane-side' or @data-cs-ad])]";
+      const hideOffers = () => {
+        const found = document.evaluate(offer, document.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+        for (let i = 0; i < found.snapshotLength; i++) {
+          let box = found.snapshotItem(i).parentElement;
+          while (box && !/WhatsApp/.test(box.textContent)) box = box.parentElement;
+          // Grown while its parent still holds only the offer: never a box holding the list, a chat or the two columns.
+          const small = (e) => e && e !== document.body && e.textContent.length < 160 && !e.querySelector('#main, #pane-side, [data-cs-row]');
+          while (small(box) && small(box.parentElement) && box.parentElement.parentElement !== row) box = box.parentElement;
+          if (small(box)) box.setAttribute('data-cs-ad', '');
+        }
+      };
       const tick = () => {
         queued = false;
         if (!on || document.hidden) return;
+        hideOffers();
         const main = document.getElementById('main'), key = chatKey(main);
         // A chat was opened: from the list, a search or a new chat.
         if (main && key && (main !== lastMain || key !== lastKey)) setView('chat'); else mark();
