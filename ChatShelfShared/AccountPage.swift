@@ -625,26 +625,39 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         closing = setTimeout(shut, moves.length ? slideMs : 0);
       };
       // John, 2026-12-09: a small "Get WhatsApp for Mac" pop-out showed at the bottom as a chat opened. It has no place in an
-      // iPhone app, so the smallest box around that offer goes, wherever WhatsApp puts it. Messages and the list are left alone.
-      const offer = "//text()[contains(., 'for Mac') or contains(., 'para Mac')][not(ancestor::*[@id='main' or @id='pane-side' or @data-cs-ad])]";
+      // iPhone app, so the smallest box around that offer goes. Only looked for around the columns, in the list's column outside
+      // the chats, and in the welcome panel while no chat is open: never in a chat, the list, a drawer or a side panel.
+      const offerText = /\b(for|para)\s+mac\b/i;
+      const offer = ".//text()[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ\u00a0', 'abcdefghijklmnopqrstuvwxyz '), 'for mac')" +
+        " or contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ\u00a0', 'abcdefghijklmnopqrstuvwxyz '), 'para mac')]";
+      const small = (e) => e && e !== document.body && e !== row && e.parentElement !== row && e.textContent.length < 160
+        && !e.querySelector('#main, #pane-side, [data-cs-row]');
       const hideOffers = () => {
-        const found = document.evaluate(offer, document.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-        for (let i = 0; i < found.snapshotLength; i++) {
-          let box = found.snapshotItem(i).parentElement;
-          while (box && !/WhatsApp/.test(box.textContent)) box = box.parentElement;
-          // Grown while its parent still holds only the offer: never a box holding the list, a chat or the two columns.
-          const small = (e) => e && e !== document.body && e.textContent.length < 160 && !e.querySelector('#main, #pane-side, [data-cs-row]');
-          while (small(box) && small(box.parentElement) && box.parentElement.parentElement !== row) box = box.parentElement;
-          if (small(box)) box.setAttribute('data-cs-ad', '');
+        if (!row || !row.isConnected) return;
+        // WhatsApp reuses boxes (a toast's, a row's): one no longer holding the offer shows again.
+        for (const e of document.querySelectorAll('[data-cs-ad]')) if (!small(e) || !offerText.test(e.textContent)) e.removeAttribute('data-cs-ad');
+        const main = document.getElementById('main');
+        for (let n = document.getElementById('pane-side'); n && n.parentElement && n !== document.body; n = n.parentElement) {
+          const kids = [...n.parentElement.children];
+          for (const s of n.parentElement === row ? (main ? [] : kids.slice(kids.indexOf(n) + 1)) : kids) {
+            if (s === n || s.hasAttribute('data-cs-ad') || s.hasAttribute('data-cs-hide')) continue;
+            const found = document.evaluate(offer, s, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+            for (let i = 0; i < found.snapshotLength; i++) {
+              let box = found.snapshotItem(i).parentElement;
+              while (small(box) && !/WhatsApp/i.test(box.textContent)) box = box.parentElement;
+              while (small(box) && small(box.parentElement)) box = box.parentElement;
+              if (small(box) && /WhatsApp/i.test(box.textContent) && !box.hasAttribute('data-cs-ad')) box.setAttribute('data-cs-ad', '');
+            }
+          }
         }
       };
       const tick = () => {
         queued = false;
         if (!on || document.hidden) return;
-        hideOffers();
         const main = document.getElementById('main'), key = chatKey(main);
         // A chat was opened: from the list, a search or a new chat.
         if (main && key && (main !== lastMain || key !== lastKey)) setView('chat'); else mark();
+        hideOffers();
         lastMain = main; lastKey = key;
       };
 

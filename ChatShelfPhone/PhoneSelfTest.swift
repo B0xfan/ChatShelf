@@ -151,7 +151,11 @@ enum PhoneSelfTest {
         check("closing the drawer brings back the chat list", await pageBecomes("document.getElementById('pane-side').hasAttribute('data-cs-pane') && document.getElementById('cs-drawer').hasAttribute('data-cs-off')"))
         await js(model.pages[shop.id], "document.getElementById('cs-drawer').remove()")
         await js(model.pages[shop.id], "document.body.insertAdjacentHTML('beforeend', '<div id=cs-offer style=\\'position:fixed;bottom:0\\'><div><span>Get WhatsApp for Mac</span></div><button>Get the app</button></div>')")
-        check("WhatsApp's Get WhatsApp for Mac pop-out is hidden", await pageBecomes("getComputedStyle(document.getElementById('cs-offer')).display === 'none' && !document.getElementById('pane-side').closest('[data-cs-ad]')"))
+        check("WhatsApp's Get WhatsApp for Mac pop-out is hidden, and never a column or chat",
+              await pageBecomes("getComputedStyle(document.getElementById('cs-offer')).display === 'none' && !document.querySelector('[data-cs-row] > [data-cs-ad], [data-cs-ad] #main, [data-cs-ad] #pane-side, [data-cs-ad] [data-cs-pane]')"))
+        // WhatsApp reuses its toast box for other news, which must show.
+        await js(model.pages[shop.id], "document.querySelector('#cs-offer span').textContent = 'Chat archived'; document.querySelector('#cs-offer button').textContent = 'Undo'")
+        check("the box shows again once it holds something else", await pageBecomes("getComputedStyle(document.getElementById('cs-offer')).display !== 'none'"))
         await js(model.pages[shop.id], "document.getElementById('cs-offer').remove()")
         await tap("#pane-side [role=listitem] span[title]")
         // WhatsApp puts the cursor in the message box while the chat is still off to the right; on John's phone that scrolled the chat 64 points left.
