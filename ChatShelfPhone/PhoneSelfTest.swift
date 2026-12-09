@@ -161,12 +161,15 @@ enum PhoneSelfTest {
         // Chat Shelf's title and account bar float over the list: room is left for them in the page's units (points / 1.25).
         let realCover = model.pages[shop.id]?.cover ?? (top: 0, bottom: 0)
         model.pages[shop.id]?.setCover(top: 100, bottom: 72)
-        check("the list leaves room under Chat Shelf's title and account bar",
-              await pageBecomes("(() => { const s = getComputedStyle(document.getElementById('pane-side').closest('[data-cs-list]')); return s.paddingTop === '80px' && s.paddingBottom === '57.6px' })()"))
+        // Compared with the room the page was given, as its scale depends on the text size.
+        let room = "(() => { const s = getComputedStyle(document.getElementById('pane-side').closest('[data-cs-list]')), h = getComputedStyle(document.documentElement), near = (a, b) => parseFloat(b) > 0 && Math.abs(parseFloat(a) - parseFloat(b)) < 0.5; return near(s.paddingTop, h.getPropertyValue('--cs-top')) && near(s.paddingBottom, h.getPropertyValue('--cs-bottom')) })()"
+        let roomOK = await pageBecomes(room)
+        check("the list leaves room under Chat Shelf's title and account bar", roomOK)
+        if !roomOK { print("SELFTEST room:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("(() => { const s = getComputedStyle(document.getElementById('pane-side').closest('[data-cs-list]') || document.body), h = getComputedStyle(document.documentElement); return s.paddingTop + ' ' + s.paddingBottom + ' vars ' + h.getPropertyValue('--cs-top') + ' ' + h.getPropertyValue('--cs-bottom') + ' list ' + !!document.querySelector('[data-cs-list]') })()")) ?? "none") }
         // As on John's phone: WhatsApp's notices layer sits in the row after the screens, 64 in from the left.
         await js(model.pages[shop.id], "document.querySelector('[data-cs-row]').insertAdjacentHTML('beforeend', '<div id=wds-toast-container style=\\'margin-left:64px\\'><div id=cs-note style=\\'height:40px\\'>Chat archived <button>Undo</button></div></div>')")
         check("WhatsApp's notices, like Chat archived, show above the account bar",
-              await pageBecomes("(() => { const t = document.getElementById('wds-toast-container'), r = document.getElementById('cs-note').getBoundingClientRect(); return !t.hasAttribute('data-cs-off') && !t.hasAttribute('data-cs-pane') && getComputedStyle(document.getElementById('cs-note')).visibility === 'visible' && r.left < 1 && r.height > 0 && Math.abs(r.bottom - (innerHeight - 57.6)) < 1 })()"))
+              await pageBecomes("(() => { const t = document.getElementById('wds-toast-container'), r = document.getElementById('cs-note').getBoundingClientRect(); return !t.hasAttribute('data-cs-off') && !t.hasAttribute('data-cs-pane') && getComputedStyle(document.getElementById('cs-note')).visibility === 'visible' && r.left < 1 && r.height > 0 && Math.abs(r.bottom - (innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs-bottom')))) < 1 })()"))
         check("a notice leaves the chat list showing", await page("document.getElementById('pane-side').closest('[data-cs-row] > *').hasAttribute('data-cs-pane')"))
         await js(model.pages[shop.id], "document.getElementById('wds-toast-container').remove()")
         let listHeight = model.pages[shop.id]?.webView.bounds.height
@@ -175,11 +178,15 @@ enum PhoneSelfTest {
         // The cursor is put there in the same moment the slide is seen.
         check("an opened chat slides in over the list, like an iPhone app", await pageBecomes("!!document.getElementById('pane-side').closest('[data-cs-leave=under]') && (document.querySelector('#main footer [contenteditable]').focus(), true)"))
         check("tapping a chat once opens it full screen", await eventually { model.openChats.contains(shop.id) })
-        check("the page keeps its size as a chat opens, so nothing rides up", model.pages[shop.id]?.webView.bounds.height == listHeight)
         check("a chat leaves no room for Chat Shelf's title", await page("getComputedStyle(document.getElementById('main').closest('[data-cs-pane]')).paddingTop === '0px'"))
         check("the open chat lines up with the screen after the slide", await pageBecomes("!document.querySelector('[data-cs-leave]') && Math.abs(document.getElementById('main').getBoundingClientRect().left - document.querySelector('[data-cs-row]').getBoundingClientRect().left) < 1"))
         check("the open chat replaces the list once the slide ends",
               await pageBecomes("document.getElementById('main').hasAttribute('data-cs-pane') && document.getElementById('pane-side').hasAttribute('data-cs-off') && getComputedStyle(document.getElementById('cs-back')).display === 'flex'"))
+        // Measured with the keyboard down: the cursor put in the message box can bring it up, which rightly shrinks the page.
+        await js(model.pages[shop.id], "document.activeElement && document.activeElement.blur()")
+        let sameSize = await eventually { model.pages[shop.id]?.webView.bounds.height == listHeight }
+        check("the page keeps its size as a chat opens, so nothing rides up", sameSize)
+        if !sameSize { print("SELFTEST heights: list \(listHeight ?? -1), chat \(model.pages[shop.id]?.webView.bounds.height ?? -1)") }
         // The test page redraws its messages 400 ms after a chat opens, which would wipe the row below.
         try? await Task.sleep(nanoseconds: 700_000_000)
         // A WhatsApp Business top bar, laid out like WhatsApp's: photo and name, then shop, labels, video, call and menu in one group.
