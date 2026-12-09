@@ -177,7 +177,7 @@ final class PhoneModel: ObservableObject, PageOwner {
         guard let account = state.book.account(id) else { return }
         // A moment after the list is back, for the page to switch to phone width under the picture.
         if signedIn {
-            let picture = stillPictures[id]
+            weak let picture = stillPictures[id]
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 if let self, self.stillPictures[id] === picture { self.stillPictures[id] = nil }
@@ -210,12 +210,15 @@ final class PhoneModel: ObservableObject, PageOwner {
 
     /// True while the cover is only for a pause (Control Center, a permission prompt), not for leaving the app.
     private var pauseCover = false
+    private var active = true
 
     /// Called as Chat Shelf stops being active. Covers at once, since the app switcher shows the app before it
     /// goes to the background; a pause that ends without leaving the app takes the cover off again.
     func leaving(background: Bool) {
         Diary.note(background ? "left app" : "paused")
-        if !background { keepPicture() }
+        // Only on the way out: coming back passes through this pause too, when the page may be blank or reloading.
+        if !background, active { keepPicture() }
+        active = false
         if background, !signedOut.isEmpty { keepRunning() }
         guard state.hideWhenLeaving else { return }
         if background { pauseCover = false } else if !chatsHidden { pauseCover = true }
@@ -224,6 +227,7 @@ final class PhoneModel: ObservableObject, PageOwner {
 
     func cameBack() {
         Diary.note("came back")
+        active = true
         if pauseCover { chatsHidden = false }
         pauseCover = false
         endKeepRunning()
@@ -257,7 +261,8 @@ final class PhoneModel: ObservableObject, PageOwner {
     /// (the next start opens on the list), the sign-in page, an error, or a picture still showing.
     private func keepPicture() {
         guard let account = selected, let page = pages[account.id], !openChats.contains(account.id), !signedOut.contains(account.id),
-              wasSignedIn.contains(account.id), !failedLoads.contains(account.id), stillPictures[account.id] == nil else { return }
+              wasSignedIn.contains(account.id), !failedLoads.contains(account.id), stillPictures[account.id] == nil,
+              !page.webView.isLoading else { return }
         let id = account.id, file = pictureFile(id)
         page.webView.takeSnapshot(with: nil) { [weak self] image, _ in
             guard let self, let image, let data = image.pngData(), self.state.book.account(id) != nil, !self.signedOut.contains(id) else { return }
@@ -271,11 +276,11 @@ final class PhoneModel: ObservableObject, PageOwner {
         guard let picture = UIImage(contentsOfFile: pictureFile(id).path) else { return }
         stillPictures[id] = picture
         // WhatsApp's list may already be there when the page finishes loading, its report already sent: then no picture.
-        pages[id]?.webView.evaluateJavaScript("!!document.getElementById('pane-side')") { [weak self] there, _ in
+        pages[id]?.webView.evaluateJavaScript("!!document.getElementById('pane-side')") { [weak self, weak picture] there, _ in
             if there as? Bool == true, let self, self.stillPictures[id] === picture { self.stillPictures[id] = nil }
         }
         // shortcut: gone after 30 seconds even if WhatsApp never reports its list, so a stuck page shows as it is.
-        Task { [weak self] in
+        Task { [weak self, weak picture] in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
             if let self, self.stillPictures[id] === picture { self.stillPictures[id] = nil }
         }
