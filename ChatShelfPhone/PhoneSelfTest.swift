@@ -106,16 +106,6 @@ enum PhoneSelfTest {
         check("signing in hides the help", await eventually { !model.signedOut.contains(shop.id) })
         check("signed in, the chats get phone width", await viewport(model.pages[shop.id], becomes: AccountPage.phoneViewport(AccountPage.phoneTextScale)))
 
-        // The chat list kept for the next start
-        model.leaving(background: false)
-        model.cameBack()
-        let picture = model.file.directory.appending(path: "last-screen-\(shop.id.uuidString).png")
-        check("pausing on the chat list keeps a picture of it", await eventually { FileManager.default.fileExists(atPath: picture.path) })
-        // The pretend page's list is there before it finishes loading, so its signed-in report comes first: the picture must not stay.
-        model.reload(shop.id)
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
-        check("a reload whose list is already back shows no picture", await eventually { model.stillPictures[shop.id] == nil })
-
         // One column, like the WhatsApp app
         // The page is looked up each time, not kept: a page still held here keeps its login store in use.
         func page(_ script: String) async -> Bool { (try? await model.pages[shop.id]?.webView.evaluateJavaScript(script)) as? Bool == true }
@@ -244,7 +234,6 @@ enum PhoneSelfTest {
         await model.remove(shop.id)
         check("remove takes the account and its page away", model.state.book.account(shop.id) == nil && model.pages[shop.id] == nil)
         check("remove deletes its login store", model.state.pendingStoreRemovals.isEmpty)
-        check("remove deletes its kept picture", !FileManager.default.fileExists(atPath: model.file.directory.appending(path: "last-screen-\(shop.id.uuidString).png").path))
         check("the other account shows", model.selected?.id == personal.id)
 
         print("SELFTEST DONE: \(failures) failed")

@@ -80,14 +80,6 @@ struct ShelfScreen: View {
             }
 
             PageHost(webViews: model.accounts.map { model.page(for: $0).webView }, selected: model.page(for: account).webView)
-                // Under the picture, VoiceOver could open a chat no one sees.
-                .accessibilityHidden(model.stillPictures[account.id] != nil)
-                .overlay {
-                    if let still = model.stillPictures[account.id], !model.chatsHidden {
-                        StillPicture(image: still)
-                    }
-                }
-                .animation(.easeOut(duration: 0.25), value: model.stillPictures[account.id] == nil)
                 .overlay {
                     if model.chatsHidden {
                         PageMessage(title: "Chats hidden", button: "Show Chats") { model.chatsHidden = false }
@@ -358,31 +350,6 @@ struct PageHost: UIViewRepresentable {
             view.addSubview(webView)
         }
         for webView in webViews { webView.isHidden = webView !== selected }
-    }
-}
-
-/// The chat list as it was last time, until WhatsApp's own is back. Taps wait for the live list.
-private struct StillPicture: View {
-    let image: UIImage
-
-    var body: some View {
-        Image(uiImage: image)
-            .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .clipped()
-            .contentShape(Rectangle())
-            .overlay(alignment: .top) {
-                Label("Updating", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 8)
-            }
-            .transition(.opacity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Updating chats")
     }
 }
 
