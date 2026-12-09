@@ -358,7 +358,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       let told = false;
       const tell = (chat) => { if (chat !== told) { told = chat; send({ type: 'view', chat }); } };
       // Whether the page shows at computer width because the columns were lost: Chat Shelf's title and bar then stop floating over it.
-      let toldWide = null;   // a reloaded page tells it afresh
+      let toldWide = null, lostAt = 0;   // a reloaded page tells it afresh
       const tellWide = (wide) => { if (wide !== toldWide) { toldWide = wide; send({ type: 'layout', wide }); } };
       window.chatShelfCover = (top, bottom) => { html.style.setProperty('--cs-top', top + 'px'); html.style.setProperty('--cs-bottom', bottom + 'px'); };
       const fit = () => {
@@ -495,11 +495,13 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         // Only briefly: if the search fails the page shows at computer width rather than staying blank.
         html.classList.toggle('cs-search', on && !found && Date.now() - onAt < 3000);
         if (want !== width) { want = width; fit(); }
-        // Not while the page is still blank for the first search.
-        tellWide(on && !found && !html.classList.contains('cs-search'));
+        // Not while the page is still blank for the first search, nor for a moment's loss while WhatsApp rebuilds its page
+        // (found again at computer width within a tenth of a second): only once the columns stay lost for a second.
+        if (found || !on) lostAt = 0; else if (!lostAt) { lostAt = Date.now(); setTimeout(() => { if (on) mark(); }, 1100); }
+        tellWide(!!lostAt && Date.now() - lostAt >= 1000 && !html.classList.contains('cs-search'));
+        if (view === 'chat' && !main) { setView('list'); return; }
         // At computer width nothing slides, so an opened chat is told at once.
         if (!found) { tell(view === 'chat'); return; }
-        if (view === 'chat' && !main) { setView('list'); return; }
         const list = paneOf(side), chat = view === 'chat' ? paneOf(main) : null;
         // A panel WhatsApp opens beside the chat (contact info, search, media) shows full screen; its own close button ends it.
         const panel = chat && [...row.children].slice([...row.children].indexOf(chat) + 1).find(c => !isNotices(c) && c.childElementCount && c.textContent.trim());
@@ -785,6 +787,7 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
       addEventListener('resize', () => { if (on) setTimeout(mark, 60); });
       new MutationObserver(fit).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
       send({ type: 'view', chat: false });
+      tellWide(false);   // a page reloaded after falling back starts floating again, not stacked
       fit();
     })();
     """#

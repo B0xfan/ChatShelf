@@ -59,7 +59,7 @@ struct ShelfScreen: View {
         // A page that fell back to computer width has no room left for them, so they sit above and below it.
         let floating = !signingIn && !model.wideLayouts.contains(account.id)
         VStack(spacing: 0) {
-            if !floating { title(signingIn: signingIn) }
+            if !floating && !chatOpen { title(signingIn: signingIn) }
             PageHost(webViews: model.accounts.map { model.page(for: $0).webView }, selected: model.page(for: account).webView)
                 .overlay {
                     Group {

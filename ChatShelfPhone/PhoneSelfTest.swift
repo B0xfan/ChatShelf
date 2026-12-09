@@ -216,6 +216,12 @@ enum PhoneSelfTest {
         let listBack = await page("document.getElementById('pane-side').hasAttribute('data-cs-pane') && !document.documentElement.classList.contains('cs-chat')")
         check("the list shows again", listBack)
         model.pages[shop.id]?.setCover(top: realCover.top, bottom: realCover.bottom)
+        // WhatsApp's columns lost (here the list's name taken away): after a second the page shows at computer width, and Chat Shelf's
+        // title and bar sit above and below it instead of over it. Found again, they float once more.
+        await js(model.pages[shop.id], "document.getElementById('pane-side').id = 'cs-lost'; document.body.appendChild(document.createElement('i'))")
+        check("a page that loses WhatsApp's columns keeps Chat Shelf's title and bar off it", await eventually { model.wideLayouts.contains(shop.id) })
+        await js(model.pages[shop.id], "document.getElementById('cs-lost').id = 'pane-side'; document.body.appendChild(document.createElement('i'))")
+        check("found again, the title and bar float over the list once more", await eventually { !model.wideLayouts.contains(shop.id) })
         if !listBack { print("SELFTEST state:", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("document.documentElement.className + ' | side: ' + [...document.getElementById('pane-side').attributes].map(a => a.name).join(' ')")) ?? "none") }
         check("New chat without WhatsApp's button does nothing", (try? await model.pages[shop.id]?.webView.evaluateJavaScript("chatShelfNewChat()")) as? Bool == false)
 
