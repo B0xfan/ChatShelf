@@ -15,6 +15,9 @@ final class PhoneModel: ObservableObject, PageOwner {
     /// Accounts whose page shows an open chat (full screen, no account bar) rather than the chat list.
     @Published private(set) var openChats: Set<UUID> = []
     @Published var chatsHidden = false
+    /// The chat list as it looked when Chat Shelf was last left, shown over a page until WhatsApp's own list is back,
+    /// so the app opens straight to the chats after iPhone has closed it (John, 2026-12-09).
+    @Published private(set) var stillPictures: [UUID: UIImage] = [:]
     @Published var sheet: Sheet?
     @Published var renaming: Account?
     @Published var removing: Account?
@@ -116,6 +119,7 @@ final class PhoneModel: ObservableObject, PageOwner {
         guard let account = state.book.remove(id) else { return }
         pages.removeValue(forKey: id)?.tearDown()
         unread[id] = nil
+        forgetPicture(id)
         failedLoads.remove(id)
         signedOut.remove(id)
         openChats.remove(id)
@@ -144,6 +148,8 @@ final class PhoneModel: ObservableObject, PageOwner {
     }
 
     func pageLoaded(_ id: UUID, failed: Bool) {
+        // A page that starts over (first load, or after iPhone ended it in the background) shows the kept picture meanwhile.
+        if failed { stillPictures[id] = nil } else { showStill(for: id) }
         guard failedLoads.contains(id) != failed else { return }
         if failed { failedLoads.insert(id) } else { failedLoads.remove(id) }
     }
@@ -169,6 +175,16 @@ final class PhoneModel: ObservableObject, PageOwner {
     /// account gets no messages at all. A new account starting on the sign-in screen isn't news, so no alert.
     func setSignedIn(_ signedIn: Bool, for id: UUID) {
         guard let account = state.book.account(id) else { return }
+        // A moment after the list is back, for the page to switch to phone width under the picture.
+        if signedIn {
+            let picture = stillPictures[id]
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if let self, self.stillPictures[id] === picture { self.stillPictures[id] = nil }
+            }
+        } else {
+            forgetPicture(id)
+        }
         if signedIn { wasSignedIn.insert(id) }
         guard signedOut.contains(id) == signedIn else { return }
         guard !signedIn else {
@@ -199,6 +215,7 @@ final class PhoneModel: ObservableObject, PageOwner {
     /// goes to the background; a pause that ends without leaving the app takes the cover off again.
     func leaving(background: Bool) {
         Diary.note(background ? "left app" : "paused")
+        if !background { keepPicture() }
         if background, !signedOut.isEmpty { keepRunning() }
         guard state.hideWhenLeaving else { return }
         if background { pauseCover = false } else if !chatsHidden { pauseCover = true }
@@ -227,6 +244,46 @@ final class PhoneModel: ObservableObject, PageOwner {
         guard keepRunningTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(keepRunningTask)
         keepRunningTask = .invalid
+    }
+
+    // MARK: The picture kept for the next start
+
+    private func pictureFile(_ id: UUID) -> URL {
+        // Test runs keep theirs with the throwaway shelf file.
+        (mode == .real ? URL.cachesDirectory : file.directory).appending(path: "last-screen-\(id.uuidString).png")
+    }
+
+    /// The selected account's chat list, taken as Chat Shelf pauses (before it leaves). Only the live list: not an open chat
+    /// (the next start opens on the list), the sign-in page, an error, or a picture still showing.
+    private func keepPicture() {
+        guard let account = selected, let page = pages[account.id], !openChats.contains(account.id), !signedOut.contains(account.id),
+              wasSignedIn.contains(account.id), !failedLoads.contains(account.id), stillPictures[account.id] == nil else { return }
+        let id = account.id, file = pictureFile(id)
+        page.webView.takeSnapshot(with: nil) { [weak self] image, _ in
+            guard let self, let image, let data = image.pngData(), self.state.book.account(id) != nil, !self.signedOut.contains(id) else { return }
+            // Unreadable while the iPhone is locked, like the app switcher's own picture.
+            do { try data.write(to: file, options: [.atomic, .completeFileProtection]) } catch { NSLog("Chat Shelf: couldn't keep the chat list picture: \(error.localizedDescription)") }
+        }
+    }
+
+    /// Read from the file each time, so no picture is held in memory while none shows.
+    private func showStill(for id: UUID) {
+        guard let picture = UIImage(contentsOfFile: pictureFile(id).path) else { return }
+        stillPictures[id] = picture
+        // WhatsApp's list may already be there when the page finishes loading, its report already sent: then no picture.
+        pages[id]?.webView.evaluateJavaScript("!!document.getElementById('pane-side')") { [weak self] there, _ in
+            if there as? Bool == true, let self, self.stillPictures[id] === picture { self.stillPictures[id] = nil }
+        }
+        // shortcut: gone after 30 seconds even if WhatsApp never reports its list, so a stuck page shows as it is.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            if let self, self.stillPictures[id] === picture { self.stillPictures[id] = nil }
+        }
+    }
+
+    private func forgetPicture(_ id: UUID) {
+        stillPictures[id] = nil
+        try? FileManager.default.removeItem(at: pictureFile(id))
     }
 
     private func save() {
