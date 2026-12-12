@@ -98,3 +98,8 @@
 - 2026-12-09: opening a chat no longer jumps the screen. Chat Shelf's title and account bar float over WhatsApp's list (which leaves room for them), so the page keeps its size; WhatsApp's notices (Chat archived, Undo) show above the bar; a page that falls back to computer width keeps the title and bar clear of it. Two review rounds, findings fixed. Cloud run 48315888108: iPhone self-test 0 failed (marked failed only for the missing real-page copy), Mac green. Installed on John's iPhone (commit bb5c45c), launched. Not yet seen on his real WhatsApp: notices inside an open chat may briefly cover the message box, menus near the bottom may slip under the bar, VoiceOver order unchecked.
 - 2026-12-09 09:00 John: "That worked" (no-jump chat opening confirmed on his phone).
 - 2026-12-09 09:07 John: no TestFlight for now. The phone copy is signed with his paid team (profile to 2027-12-06, development certificate to 2027-10-23), so it lasts until 2027-10-23, not 7 days.
+
+## 2026-12-12 Mac exception: invite drafts keep the number (branch fix/draft-keeps-number)
+- John said yes (09:12) to this one Mac change, tested in the cloud, then installed on his Mac with the live copy backed up first.
+- Cause: a first invite to a number WhatsApp shows by a business name (Pet It Be) was saved under that name with "number unknown"; a chat with no messages is not in the chat list, so Send couldn't find it.
+- Fix: a chat Chat Shelf opened by number keeps that number; Send and Open Chat fall back to the number when the name isn't listed.

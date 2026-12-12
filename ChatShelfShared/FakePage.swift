@@ -118,8 +118,10 @@ enum FakePage {
                 return;
               }
               starting.remove();
-              chats["+" + phone] = { unread: 0, number: phone, messages: [] };
-              openChat("+" + phone);
+              // A number starting 5066155 shows a business name, and like the live page gives no number for it.
+              var named = phone.indexOf("5066155") === 0 ? "Pet Shop" : "+" + phone;
+              chats[named] = { unread: 0, number: named === "Pet Shop" ? "" : phone, messages: [] };
+              openChat(named);
             }, 600);
           }
         </script>

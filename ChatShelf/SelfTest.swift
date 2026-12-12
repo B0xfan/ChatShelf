@@ -683,6 +683,18 @@ enum SelfTest {
         let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = ''; true")
         model.discardDraft(leo2?.id ?? UUID())
         report.check("Discard takes the draft off for good", model.drafts.isEmpty && model.file.loadDrafts().isEmpty && model.draftProblems.isEmpty)
+
+        // A first invite to a number WhatsApp shows by a business name: the draft keeps the number, and Send finds the chat by it,
+        // since a chat with no messages yet is not in the chat list.
+        _ = await draft("+506 6155 4517", "Hola Pet Shop")
+        let invite = model.drafts.first { $0.chat == "Pet Shop" }
+        let _: Bool? = await js("openChat('Ana'); true")
+        await model.sendDraft(invite?.id ?? UUID())
+        let inviteSent: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("a draft for a new chat shown by name keeps its number, and Send opens the chat by that number",
+                     invite?.chat == "Pet Shop" && invite?.number == "+50661554517" && inviteSent == ["Hola Pet Shop"]
+                     && model.drafts.isEmpty && model.draftProblems.isEmpty,
+                     "\(String(describing: invite)) \(inviteSent) \(model.draftProblems)")
         model.select(account.id)
         report.check("choosing an account leaves the Drafts page", !model.showingDrafts)
     }

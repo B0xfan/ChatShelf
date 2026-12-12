@@ -24,7 +24,7 @@ enum ChatReader {
     /// doesn't show is opened first at WhatsApp's send?phone= address (the page loads again), which types and sends nothing.
     static func inChat(_ op: String, on page: AccountPage, chat: String, text: String = "", limit: Int = 30) async throws -> JSONObject {
         let id = ObjectIdentifier(page.webView)
-        let result: JSONObject
+        var result: JSONObject
         do {
             result = try await run(op, on: page.webView, chat: chat, text: text, limit: limit)
         } catch let error as AgentError where error.code == "not_found" {
@@ -38,6 +38,9 @@ enum ChatReader {
             }
             let opened = try await openNumber(digits, on: page)
             result = try await run(op, on: page.webView, chat: chat, text: text, limit: limit, here: opened)
+            // WhatsApp itself opened this number's chat (openState refuses a header with another number), so it is Chat Shelf's
+            // own reading even when the header shows a contact or business name and the page gives no @c.us address.
+            if !(result["number"] is String) { result["number"] = "+" + digits }
         }
         if op == "draft" { lastDraft[id] = text }
         return result

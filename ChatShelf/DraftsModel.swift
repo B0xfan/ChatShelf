@@ -144,7 +144,7 @@ extension ShelfModel {
     private func trySend(_ draft: Draft, in account: Account) async -> SendOutcome {
         let page = self.page(for: account)
         do {
-            let read = try await ChatReader.inChat("read", on: page, chat: draft.chat)
+            let read = try await Self.openDraft(draft, on: page)
             // The wrong-chat guard: the chat that opened must have the number the draft was made for.
             // Only Chat Shelf's own readings are compared, and it fails closed: a draft made for a number sends only to a chat
             // that reads as that number now. A draft with no number (WhatsApp's hidden ids) keeps the exact-name rule.
@@ -181,13 +181,24 @@ extension ShelfModel {
         }
     }
 
+    /// Opens the draft's chat by name, or by its number when the name isn't in the chat list: a new chat with no messages yet
+    /// (a first invite to a business WhatsApp shows by name) is never listed.
+    static func openDraft(_ draft: Draft, on page: AccountPage, limit: Int = 30) async throws -> JSONObject {
+        do {
+            return try await ChatReader.inChat("read", on: page, chat: draft.chat, limit: limit)
+        } catch let error as AgentError where error.code == "not_found" {
+            guard let number = draft.number else { throw error }
+            return try await ChatReader.inChat("read", on: page, chat: DraftQueue.phone(number), limit: limit)
+        }
+    }
+
     /// Shows the draft's account with its chat open, leaving the Drafts page.
     func openDraftChat(_ id: UUID) async {
         guard let draft = drafts.first(where: { $0.id == id }), let account = state.book.account(draft.account) else { return }
         select(account.id)
         let page = self.page(for: account)
         let failed = await AgentRouter.oneAtATime { () async -> Bool in
-            (try? await ChatReader.inChat("read", on: page, chat: draft.chat, limit: 1)) == nil
+            (try? await Self.openDraft(draft, on: page, limit: 1)) == nil
         }
         if failed { draftProblems[id] = "Chat Shelf couldn't open \(draft.chat). Find it in WhatsApp's chat list." }
     }
