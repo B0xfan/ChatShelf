@@ -346,6 +346,10 @@ final class ShelfModel: ObservableObject {
             return false
         }
         let phone = DraftQueue.phone("+" + digits), text = Self.cleanReply(raw)
+        // Comes forward at once, without the keyboard, so the click shows it worked while the link waits its turn behind agents
+        // and the chat opens (John 2026-12-12: nothing showed for a while).
+        select(account.id)
+        NotificationCenter.default.post(name: .chatShelfShowWindow, object: nil, userInfo: ["noKeyboard": true])
         // A link that opens Chat Shelf gives WhatsApp up to a minute to load.
         let done = await replyFromNotification(text, chat: "+" + digits, in: account.id, waiting: 60, byJohn: false)
         log(text.isEmpty ? (done ? "Opened the chat with \(phone) from a link" : "Couldn't open the chat with \(phone) from a link")

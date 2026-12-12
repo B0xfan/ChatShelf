@@ -795,6 +795,24 @@ enum SelfTest {
         report.check("a signed chatshelf:// link with no text only opens the chat in its account, nothing typed",
                      onlyOpened && openNow == "Leo Surf" && emptyBox == "" && model.state.book.selectedID == id,
                      "\(onlyOpened) \(openNow ?? "nil") \(emptyBox ?? "nil")")
+        // A link shows Chat Shelf (no keyboard) at once, before its turn behind an agent and before anything is typed.
+        var shownAt: Date?
+        let shown = NotificationCenter.default.addObserver(forName: .chatShelfShowWindow, object: nil, queue: nil) { note in
+            if note.userInfo?["noKeyboard"] != nil, shownAt == nil { shownAt = Date() }
+        }
+        model.select(model.accounts[0].id)
+        let agentBusy = Task { await AgentRouter.oneAtATime { () async -> Date in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            return Date()
+        } }
+        await Task.yield()
+        let clickedAt = Date()
+        _ = await model.openChatLink(signed(ShelfModel.linkAccount, "50688882222", ""))
+        let agentDoneAt = await agentBusy.value
+        NotificationCenter.default.removeObserver(shown)
+        report.check("a signed chatshelf:// link shows Chat Shelf right away, before waiting behind an agent",
+                     (shownAt.map { $0.timeIntervalSince(clickedAt) < 0.5 && $0 < agentDoneAt } ?? false) && model.state.book.selectedID == id,
+                     "\(String(describing: shownAt)) \(clickedAt) \(agentDoneAt)")
         // The link key is write-once for agents: set only when none is there, refused (and noted) after, never read back,
         // never over MCP. Only John's Forget Link Key in Settings clears it.
         let keyCommand = AgentCommands.all.first { $0.name == "links key set" }
