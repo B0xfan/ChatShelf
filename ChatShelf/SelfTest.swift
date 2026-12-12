@@ -209,7 +209,7 @@ enum SelfTest {
             let chain = sequence(first: hit, next: { $0?.superview }).prefix(8).map { $0.map { String(describing: type(of: $0)) } ?? "nil" }
             report.check("in the real window a click and a dropped file reach the shown account's page",
                          hit?.isDescendant(of: hidden) == true && target === hidden,
-                         "hit \(chain) drop target \(target.map { String(describing: type(of: $0)) } ?? "none")")
+                         "hit \(chain) drop target \(target.map { String(describing: type(of: $0)) } ?? "none") page types \(hidden.registeredDraggedTypes.count)")
             // A real click on the page's file button asks Chat Shelf for the file picker.
             let asksBefore = model.pages[ids[1]]?.openPanelAsks ?? 0
             let spot = hidden.convert(NSPoint(x: 40, y: hidden.isFlipped ? 40 : hidden.bounds.height - 40), to: nil)
@@ -220,8 +220,9 @@ enum SelfTest {
                 }
             }
             let asked = await waitUntil { (model.pages[ids[1]]?.openPanelAsks ?? 0) > asksBefore }
+            let clicked = (try? await hidden.evaluateJavaScript("chatShelfTest.fileClicked") as? Bool) ?? false
             report.check("in the real window a click on the page's file button opens the file picker", asked,
-                         "asks \(model.pages[ids[1]]?.openPanelAsks ?? 0)")
+                         "asks \(model.pages[ids[1]]?.openPanelAsks ?? 0) page saw the click \(clicked)")
             window.orderOut(nil)
             window.contentView = nil
             for webView in webViews { webView.removeFromSuperview(); webView.isHidden = false }

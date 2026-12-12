@@ -420,6 +420,8 @@ struct WebViewHost: NSViewRepresentable {
             webView.frame = container.bounds
             webView.autoresizingMask = [.width, .height]
             container.addSubview(webView)
+            // Inside SwiftUI the page loses its sign-up for drops, so files dragged from Finder went nowhere (John 2026-12-12).
+            webView.registerForDraggedTypes([.fileURL, .URL, .string, .html, .png, .tiff, .pdf])
         }
         // Show the chosen page first, so typing focus can move to it when the old page hides.
         selected.isHidden = false

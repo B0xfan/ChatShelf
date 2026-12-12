@@ -30,7 +30,7 @@ enum FakePage {
           </svg></div>
           <h1>\(safe) WhatsApp would appear here</h1>
           <p>Test page. Not a real login.</p>
-          <input type="file" id="fake-attach" style="position: fixed; left: 0; top: 0; width: 160px; height: 80px; opacity: 0.01">
+          <input type="file" id="fake-attach" style="position: fixed; left: 0; top: 0; width: 160px; height: 80px; opacity: 0.01" onclick="window.chatShelfTest.fileClicked = true">
         </main>
         <div id="fake-chats" style="position: absolute; left: -10000px; top: 0; width: 400px; min-width: 748px; overflow: hidden;">
           <div id="pane-side"></div>
