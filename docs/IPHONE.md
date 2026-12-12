@@ -103,3 +103,4 @@
 - John said yes (09:12) to this one Mac change, tested in the cloud, then installed on his Mac with the live copy backed up first.
 - Cause: a first invite to a number WhatsApp shows by a business name (Pet It Be) was saved under that name with "number unknown"; a chat with no messages is not in the chat list, so Send couldn't find it.
 - Fix: a chat Chat Shelf opened by number keeps that number; Send and Open Chat fall back to the number when the name isn't listed.
+- Review found a listed business chat would be stuck (fixed: a chat opened by name that shows no number goes by the draft's number). The fake page now opens a known number's existing chat like WhatsApp. Cloud run 48992448430: Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy). Installed on John's Mac (commit 8fa0805; old app in ~/Backups/ChatShelf/Chat Shelf-20261212-094802.app). Pet It Be draft redone: now carries +506 6155 4517. Branch not merged to main yet.
