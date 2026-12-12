@@ -255,7 +255,8 @@ struct MainArea: View {
             if let account = model.selected {
                 // The pages stay in the window under the Drafts page: WebKit freezes a page taken out of its window.
                 WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
-                                selected: model.page(for: account).webView)
+                                selected: model.page(for: account).webView,
+                                takesDrops: !model.chatsHidden && !model.showingDrafts)
                         .overlay {
                             if model.chatsHidden {
                                 HiddenChatsCover(model: model, webView: model.page(for: account).webView)
@@ -407,6 +408,10 @@ struct ChatArt: View {
 struct WebViewHost: NSViewRepresentable {
     let webViews: [WKWebView]
     let selected: WKWebView
+    /// False under the Drafts page or the hidden-chats cover, so a file dropped there doesn't land in the chat below.
+    let takesDrops: Bool
+    /// WebKit's own drop types, read off a page before any is changed.
+    @MainActor private static var dropTypes: [NSPasteboard.PasteboardType] = []
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
@@ -424,8 +429,9 @@ struct WebViewHost: NSViewRepresentable {
         // Show the chosen page first, so typing focus can move to it when the old page hides.
         // Only the shown page takes drops: a hidden page still caught them, so files dragged into
         // Rissa's chat landed in the Playa Pages account's open chat (John 2026-12-12).
+        if Self.dropTypes.isEmpty { Self.dropTypes = webViews.first { !$0.registeredDraggedTypes.isEmpty }?.registeredDraggedTypes ?? [] }
         selected.isHidden = false
-        selected.registerForDraggedTypes([.fileURL, .URL, .string, .html, .png, .tiff, .pdf])
+        if takesDrops { selected.registerForDraggedTypes(Self.dropTypes) } else { selected.unregisterDraggedTypes() }
         for webView in webViews where webView !== selected {
             webView.isHidden = true
             webView.unregisterDraggedTypes()
