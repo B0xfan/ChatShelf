@@ -233,6 +233,13 @@ enum SelfTest {
             // shortcut: the + button bug (John 2026-12-12) is still open, so this only logs; make it a check again with its fix.
             report.lines.append("\(asked ? "PASS" : "KNOWN-OPEN") in the real window a click on the page's file button opens the file picker"
                                 + " asks \(model.pages[ids[1]]?.openPanelAsks ?? 0) page saw the click \(clicked)")
+            // The same button clicked from a script (WebKit counts it as the person's click): tells a click that never
+            // reached the page apart from Chat Shelf not answering the page's ask for the picker.
+            let scriptBefore = model.pages[ids[1]]?.openPanelAsks ?? 0
+            _ = try? await hidden.evaluateJavaScript("document.getElementById('fake-attach').click(); 0")
+            let scriptAsked = await waitUntil { (model.pages[ids[1]]?.openPanelAsks ?? 0) > scriptBefore }
+            let scriptClicked = (try? await hidden.evaluateJavaScript("chatShelfTest.fileClicked") as? Bool) ?? false
+            report.check("the page's file button, clicked, asks Chat Shelf for the file picker", scriptAsked, "page saw the click \(scriptClicked)")
             window.orderOut(nil)
             window.contentView = nil
             for webView in webViews { webView.removeFromSuperview(); webView.isHidden = false }
