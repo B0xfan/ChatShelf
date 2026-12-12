@@ -181,15 +181,19 @@ extension ShelfModel {
         }
     }
 
-    /// Opens the draft's chat by name, or by its number when the name isn't in the chat list: a new chat with no messages yet
-    /// (a first invite to a business WhatsApp shows by name) is never listed.
+    /// Opens the draft's chat by name, or by its number when the name isn't in the chat list (a new chat with no messages yet,
+    /// such as a first invite to a business WhatsApp shows by name) or the chat opened by name can't show its number.
     static func openDraft(_ draft: Draft, on page: AccountPage, limit: Int = 30) async throws -> JSONObject {
+        let byNumber = draft.number.flatMap { WebAddress.phoneDigits(draft.chat) == nil ? DraftQueue.phone($0) : nil }
+        let read: JSONObject
         do {
-            return try await ChatReader.inChat("read", on: page, chat: draft.chat, limit: limit)
+            read = try await ChatReader.inChat("read", on: page, chat: draft.chat, limit: limit)
         } catch let error as AgentError where error.code == "not_found" {
-            guard let number = draft.number else { throw error }
-            return try await ChatReader.inChat("read", on: page, chat: DraftQueue.phone(number), limit: limit)
+            guard let byNumber else { throw error }
+            return try await ChatReader.inChat("read", on: page, chat: byNumber, limit: limit)
         }
+        guard let byNumber, chatNumber(read) == nil else { return read }
+        return try await ChatReader.inChat("read", on: page, chat: byNumber, limit: limit)
     }
 
     /// Shows the draft's account with its chat open, leaving the Drafts page.

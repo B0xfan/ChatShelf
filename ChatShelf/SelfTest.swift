@@ -695,6 +695,15 @@ enum SelfTest {
                      invite?.chat == "Pet Shop" && invite?.number == "+50661554517" && inviteSent == ["Hola Pet Shop"]
                      && model.drafts.isEmpty && model.draftProblems.isEmpty,
                      "\(String(describing: invite)) \(inviteSent) \(model.draftProblems)")
+        // The same chat once it is in the list (John wrote in it): the name opens it but can't show the number, so Send goes by the number.
+        _ = await draft("+506 6155 4517", "Second")
+        let listed = model.drafts.first { $0.chat == "Pet Shop" }
+        let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = 'From John'; send(); true")
+        await model.sendDraft(listed?.id ?? UUID())
+        let listedSent: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("a draft whose chat is listed by name but shows no number still sends, by its number",
+                     listed?.number == "+50661554517" && listedSent == ["Second"] && model.drafts.isEmpty && model.draftProblems.isEmpty,
+                     "\(String(describing: listed)) \(listedSent) \(model.draftProblems)")
         model.select(account.id)
         report.check("choosing an account leaves the Drafts page", !model.showingDrafts)
     }
