@@ -641,13 +641,12 @@ enum SelfTest {
         let notSent: [String] = await js("chatShelfTest.sent") ?? []
         report.check("Send refuses a chat whose number changed since the draft", notSent.count == anyway.count && model.drafts.count == 1
                      && (model.draftProblems[numbered?.id ?? UUID()] ?? "").contains("has +506 9999 0000, not +506 8888 2222"), "\(model.draftProblems)")
+        // The name can't show the number any more: Send opens the chat by the draft's number instead (the page loads again).
         let _: Bool? = await js("chatShelfTest.renumber('Leo Surf', '')")
         await model.sendDraft(numbered?.id ?? UUID())
         let unreadable: [String] = await js("chatShelfTest.sent") ?? []
-        report.check("Send refuses when the chat's number can't be read any more (fails closed)", unreadable.count == anyway.count
-                     && (model.draftProblems[numbered?.id ?? UUID()] ?? "").contains("couldn't confirm this chat is +506 8888 2222"), "\(model.draftProblems)")
-        let _: Bool? = await js("chatShelfTest.renumber('Leo Surf', '50688882222')")
-        model.discardDraft(numbered?.id ?? UUID())
+        report.check("Send goes by the draft's number when the chat's number can't be read by its name", unreadable == ["Number check"]
+                     && model.drafts.isEmpty && model.draftProblems.isEmpty, "\(unreadable) \(model.draftProblems)")
 
         // John's own message in the chat is not "they wrote again"; theirs is, found from the chat list without opening it.
         let leo2 = await draft("Leo Surf", "One more thing")
@@ -675,7 +674,7 @@ enum SelfTest {
         report.check("an agent can't discard a draft John changed", refused && model.drafts.count == 1)
         await model.sendDraft(leo2?.id ?? UUID()) // refuses once: "Ok!" came after the draft
         let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = 'John is typing'; true")
-        let sentBefore = anyway.count + 1
+        let sentBefore = (await js("chatShelfTest.sent") as [String]?)?.count ?? -1
         await model.sendDraft(leo2?.id ?? UUID())
         let busy: [String] = await js("chatShelfTest.sent") ?? []
         report.check("Send never touches a message box that already has text", busy.count == sentBefore && model.drafts.count == 1

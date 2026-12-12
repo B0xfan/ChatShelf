@@ -118,9 +118,11 @@ enum FakePage {
                 return;
               }
               starting.remove();
-              // A number starting 5066155 shows a business name, and like the live page gives no number for it.
-              var named = phone.indexOf("5066155") === 0 ? "Pet Shop" : "+" + phone;
-              chats[named] = { unread: 0, number: named === "Pet Shop" ? "" : phone, messages: [] };
+              // Like WhatsApp, a number that already has a chat opens that chat. A new number starting 5066155 shows a
+              // business name, and like the live page gives no number for it.
+              var known = Object.keys(chats).filter(function (n) { return chats[n].number === phone; })[0];
+              var named = known || (phone.indexOf("5066155") === 0 ? "Pet Shop" : "+" + phone);
+              if (!known) { chats[named] = { unread: 0, number: named === "Pet Shop" ? "" : phone, messages: [] }; }
               openChat(named);
             }, 600);
           }
