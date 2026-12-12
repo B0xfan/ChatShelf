@@ -806,8 +806,11 @@ final class AccountPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     // (on iPhone, WebKit shows its own picker, and downloads go to Files › On My iPhone › Chat Shelf)
 
     #if os(macOS)
+    /// How often WhatsApp's paperclip asked for the file picker, for the self-test.
+    private(set) var openPanelAsks = 0
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        openPanelAsks += 1
         guard mode == .real else { return nil }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection

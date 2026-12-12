@@ -199,6 +199,29 @@ enum SelfTest {
             _ = await waitUntil { !hidden.isHidden }
             report.check("switching shows that account without reloading it", !hidden.isHidden && webViews[0].isHidden
                          && model.pages[ids[1]]?.loads == otherBefore + 1, "loads \(model.pages[ids[1]]?.loads ?? 0)")
+            // In the real window a click and a file dropped on the page reach the shown account's page, as AppKit finds them
+            // (John 2026-12-12: files couldn't be dragged in or picked with +).
+            window.contentView?.layoutSubtreeIfNeeded()
+            let middle = hidden.convert(NSPoint(x: hidden.bounds.midX, y: hidden.bounds.midY), to: nil)
+            let hit = window.contentView?.superview?.hitTest(middle) ?? window.contentView?.hitTest(middle)
+            var target = hit
+            while let view = target, !view.registeredDraggedTypes.contains(.fileURL) { target = view.superview }
+            let chain = sequence(first: hit, next: { $0?.superview }).prefix(8).map { $0.map { String(describing: type(of: $0)) } ?? "nil" }
+            report.check("in the real window a click and a dropped file reach the shown account's page",
+                         hit?.isDescendant(of: hidden) == true && target === hidden,
+                         "hit \(chain) drop target \(target.map { String(describing: type(of: $0)) } ?? "none")")
+            // A real click on the page's file button asks Chat Shelf for the file picker.
+            let asksBefore = model.pages[ids[1]]?.openPanelAsks ?? 0
+            let spot = hidden.convert(NSPoint(x: 40, y: hidden.isFlipped ? 40 : hidden.bounds.height - 40), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    window.sendEvent(event)
+                }
+            }
+            let asked = await waitUntil { (model.pages[ids[1]]?.openPanelAsks ?? 0) > asksBefore }
+            report.check("in the real window a click on the page's file button opens the file picker", asked,
+                         "asks \(model.pages[ids[1]]?.openPanelAsks ?? 0)")
             window.orderOut(nil)
             window.contentView = nil
             for webView in webViews { webView.removeFromSuperview(); webView.isHidden = false }
