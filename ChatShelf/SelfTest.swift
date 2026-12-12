@@ -405,7 +405,7 @@ enum SelfTest {
 
         let read = (await ask("chats read", ["account": account, "chat": "ana"])["result"] as? JSONObject) ?? [:]
         let messages = read["messages"] as? [JSONObject] ?? []
-        report.check("agent reads a chat's messages as on the live page: John's own by the sent tick, no number from the name, dates skipped",
+        report.check("agent reads a chat's messages as on the live page: John's own by the sent tick, no number from the name, dates skipped, a reply's own text not its quote",
                      read["chat"] as? String == "Ana" && read["number"] is NSNull && read["jid"] is NSNull && messages.count == 5
                      && messages.first?["sender"] as? String == "Ana" && messages.map { $0["fromMe"] as? Bool } == [false, true, false, false, false]
                      && messages.last?["text"] as? String == "Great, I can pick it up at 4", "\(read)")

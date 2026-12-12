@@ -317,7 +317,9 @@ enum ChatReader {
       for (const row of messageRows()) {
         const pre = row.matches("[data-pre-plain-text]") ? row : row.querySelector("[data-pre-plain-text]");
         const head = pre ? /^\\[(.*?)\\]\\s*(.*?):\\s*$/.exec(pre.getAttribute("data-pre-plain-text") || "") : null;
-        const body = pre ? pre.querySelector(".selectable-text") || pre : null;
+        // A reply carries a quote of the earlier message above its own text: the message's own text is the last one.
+        const texts = pre ? Array.from(pre.querySelectorAll(".selectable-text")).filter((el) => !el.parentElement.closest(".selectable-text")) : [];
+        const body = pre ? texts[texts.length - 1] || pre : null;
         let text = body ? (body.innerText || "").trim() : "";
         const key = keyOf(row), whose = said(row);
         // A link preview's picture is not a photo: a message with a link keeps its text only.

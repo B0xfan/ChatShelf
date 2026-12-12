@@ -42,7 +42,7 @@ enum FakePage {
           var chats = {
             "Ana": { unread: 2, number: "50688881111", messages: [["Ana", "Hi! Is the board ready?", false],
               ["Me", "Almost. Sign in here: https://playapages.com/me/in?t=0123456789abcdef0123456789abcdef", true],
-              ["Ana", "", false, "photo"], ["Ana", "", false, "voice"], ["Ana", "Great, I can pick it up at 4", false]] },
+              ["Ana", "", false, "photo"], ["Ana", "", false, "voice"], ["Ana", "Great, I can pick it up at 4", false, "reply", "Hi! Is the board ready?"]] },
             "Leo Surf": { unread: 0, number: "50688882222", old: true, messages: [["Leo Surf", "Thanks for the wax", false]] }
           };
           // Like WhatsApp Web's live page (2026-12-07): one row per message, a message id with no address in it, the account's own
@@ -52,7 +52,9 @@ enum FakePage {
             var time = "4:" + ("0" + i).slice(-2) + " PM";
             var body = m[3] === "photo" ? '<img width="240" height="180" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'
               : m[3] === "voice" ? '<div data-testid="ptt_audio_body" aria-label="Voice message"><svg><title>ic-play-arrow-filled</title></svg></div><span>0:19</span>'
-              : '<div class="copyable-text" data-pre-plain-text="[' + time + ', 12/5/2026] ' + m[0] + ': "><span class="selectable-text"></span></div>';
+              : '<div class="copyable-text" data-pre-plain-text="[' + time + ', 12/5/2026] ' + m[0] + ': ">' +
+                (m[3] === "reply" ? '<div role="button"><span>You</span><span class="selectable-text" data-quote="1">' + m[4] + '</span></div>' : "") +
+                '<span class="selectable-text"></span></div>';
             var number = chats[name] && chats[name].number || name.replace(/\\D/g, "");
             var id = chats[name] && chats[name].old ? (m[2] ? "true_" : "false_") + (number ? number + "@c.us" : "88001122334455@lid") + "_3EB0" + i
               : "3EB0" + i + "C9A1F2";
@@ -64,8 +66,8 @@ enum FakePage {
             var log = document.querySelector("#main .log");
             log.innerHTML = '<div role="row"><span>TODAY</span></div>' +
               '<div role="row"><div data-id="3EB0NOTE" data-testid="msg-notification-container"><div data-testid="system_message"><svg><title>ic-lock-filled</title></svg></div></div></div>' + list.map(function (m) { return rowHTML(name, m, chats[name].messages.indexOf(m)); }).join("");
-            Array.prototype.forEach.call(log.querySelectorAll(".selectable-text"), function (span, i) {
-              span.textContent = list.filter(function (m) { return !m[3]; })[i][1];
+            Array.prototype.forEach.call(log.querySelectorAll(".selectable-text:not([data-quote])"), function (span, i) {
+              span.textContent = list.filter(function (m) { return !m[3] || m[3] === "reply"; })[i][1];
             });
           }
           function openChat(name) {
