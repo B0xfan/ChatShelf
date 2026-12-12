@@ -793,7 +793,7 @@ enum SelfTest {
         if let webView { openNow = (try? await ChatReader.run("list", on: webView))?["open"] as? String }
         let emptyBox = try? await webView?.evaluateJavaScript("chatShelfTest.draft()") as? String
         report.check("a signed chatshelf:// link with no text only opens the chat in its account, nothing typed",
-                     onlyOpened && openNow == "+50688882222" && emptyBox == "" && model.state.book.selectedID == id,
+                     onlyOpened && openNow == "Leo Surf" && emptyBox == "" && model.state.book.selectedID == id,
                      "\(onlyOpened) \(openNow ?? "nil") \(emptyBox ?? "nil")")
         // The link key is write-once for agents: set only when none is there, refused (and noted) after, never read back,
         // never over MCP. Only John's Forget Link Key in Settings clears it.
