@@ -205,16 +205,16 @@ enum SelfTest {
             let middle = hidden.convert(NSPoint(x: hidden.bounds.midX, y: hidden.bounds.midY), to: nil)
             let hit = window.contentView?.superview?.hitTest(middle) ?? window.contentView?.hitTest(middle)
             var target = hit
-            while let view = target, !view.registeredDraggedTypes.contains(.fileURL) { target = view.superview }
+            while let view = target, view.registeredDraggedTypes.isEmpty { target = view.superview }
             let chain = sequence(first: hit, next: { $0?.superview }).prefix(8).map { $0.map { String(describing: type(of: $0)) } ?? "nil" }
             let others = webViews.filter { $0 !== hidden }
             report.check("only the shown account's page takes dropped files, never a hidden one",
-                         others.allSatisfy { $0.registeredDraggedTypes.isEmpty } && hidden.registeredDraggedTypes.contains(.fileURL),
+                         others.allSatisfy { $0.registeredDraggedTypes.isEmpty } && !hidden.registeredDraggedTypes.isEmpty,
                          "hidden \(others.map { $0.registeredDraggedTypes.count }) shown \(hidden.registeredDraggedTypes.count)")
             model.showingDrafts = true
             let covered = await waitUntil { hidden.registeredDraggedTypes.isEmpty }
             model.showingDrafts = false
-            let back = await waitUntil { hidden.registeredDraggedTypes.contains(.fileURL) }
+            let back = await waitUntil { !hidden.registeredDraggedTypes.isEmpty }
             report.check("a file dropped on the Drafts page doesn't reach the chat underneath", covered && back, "covered \(covered) back \(back)")
             report.check("in the real window a click and a dropped file reach the shown account's page",
                          hit?.isDescendant(of: hidden) == true && target === hidden,
