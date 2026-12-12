@@ -207,6 +207,9 @@ enum SelfTest {
             var target = hit
             while let view = target, !view.registeredDraggedTypes.contains(.fileURL) { target = view.superview }
             let chain = sequence(first: hit, next: { $0?.superview }).prefix(8).map { $0.map { String(describing: type(of: $0)) } ?? "nil" }
+            report.check("only the shown account's page takes dropped files, never a hidden one",
+                         webViews[0].registeredDraggedTypes.isEmpty && hidden.registeredDraggedTypes.contains(.fileURL),
+                         "hidden \(webViews[0].registeredDraggedTypes.count) shown \(hidden.registeredDraggedTypes.count)")
             report.check("in the real window a click and a dropped file reach the shown account's page",
                          hit?.isDescendant(of: hidden) == true && target === hidden,
                          "hit \(chain) drop target \(target.map { String(describing: type(of: $0)) } ?? "none") page types \(hidden.registeredDraggedTypes.count)")
