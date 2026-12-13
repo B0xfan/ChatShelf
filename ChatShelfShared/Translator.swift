@@ -53,7 +53,9 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             translate(text, id: id, from: code, on: page)
         case "voice":
             guard let id = body["id"] as? String, let audio = body["audio"] as? String, let sound = Data(base64Encoded: audio) else { return }
-            transcribe(sound, kind: body["kind"] as? String ?? "wav", id: id, on: page)
+            // The page names the file type: only known ones become the file's ending.
+            let kind = body["kind"] as? String ?? ""
+            transcribe(sound, kind: ["m4a", "mp3", "ogg"].contains(kind) ? kind : "wav", id: id, on: page)
         default: break
         }
     }
@@ -213,6 +215,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       const rate = 16000;
       // The sound as 16 kHz mono WAV, which Apple's speech to text reads: the page's own decoder, so anything WhatsApp plays works.
       const wav = async (sound) => {
+        // shortcut: at most 10 minutes (about 19 MB handed over at once); a longer note needs sending in parts.
+        if (sound.duration > 600) throw new Error('too long');
         let r = rate; try { new OfflineAudioContext(1, 1, r); } catch (e) { r = sound.sampleRate; }
         const n = Math.ceil(sound.duration * r), mix = new OfflineAudioContext(1, n, r), source = mix.createBufferSource();
         source.buffer = sound; source.connect(mix.destination); source.start();
@@ -252,7 +256,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
           const bytes = await blob.arrayBuffer();
           // Decoded here when the page can, else the file itself, for Apple's own reader.
           try { caught.resolve({ audio: await wav(await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.slice(0))), kind: 'wav' }); }
-          catch (e) { caught.resolve({ audio: bytes, kind: /mp4|m4a|aac/.test(blob.type) ? 'm4a' : /mpeg/.test(blob.type) ? 'mp3' : 'ogg' }); }
+          catch (e) { if (e.message === 'too long') return caught.reject(e); caught.resolve({ audio: bytes, kind: /mp4|m4a|aac/.test(blob.type) ? 'm4a' : /mpeg/.test(blob.type) ? 'mp3' : 'ogg' }); }
         }).catch(caught.reject);
         return started;
       };
@@ -266,7 +270,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       };
       const listen = (row) => new Promise((resolve, reject) => {
         const button = [...row.querySelectorAll('[data-icon], svg title')].find((x) => /play/i.test(x.tagName.toLowerCase() === 'title' ? x.textContent || '' : x.getAttribute('data-icon') || ''));
-        if (!button) return reject(new Error('no play button'));
+        // One at a time: a second note's catch would take the first note's sound.
+        if (!button || catcher) return reject(new Error(catcher ? 'busy' : 'no play button'));
         const ticket = catcher = { resolve, reject };
         setTimeout(() => { if (catcher === ticket) { catcher = null; reject(new Error('nothing played')); } }, 20000);
         (button.closest('button, [role=button]') || button.parentElement).click();
@@ -333,7 +338,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             id = mine(row) ? '-' : owner ? 'v' + owner.getAttribute('data-id') : '';
             if (!id) continue;
             anchor.setAttribute('data-cs-tr', id);
-            if (id !== '-' && !known.has(id)) known.set(id, { voice: true, on: false });
+            if (id !== '-' && !known.has(id)) known.set(id, { on: false });
           }
           drawVoice(anchor, row, id);
         }
