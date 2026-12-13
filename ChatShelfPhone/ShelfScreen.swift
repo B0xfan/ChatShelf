@@ -15,6 +15,7 @@ struct PhoneRoot: View {
             }
         }
         .tint(PhoneTheme.tint)
+        .background(TranslationRunner(translator: model.translator))
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .add: AddAccountSheet(model: model)

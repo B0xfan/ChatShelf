@@ -209,6 +209,14 @@ enum PhoneSelfTest {
         check("a GIF plays by itself and loops", await pageBecomes("document.querySelector('#cs-gif video').hasAttribute('data-cs-play') && document.querySelector('#cs-gif video').loop && document.querySelector('#cs-gif video').autoplay"))
         check("a video with sound is not started", await page("!document.getElementById('cs-sound').loop && !document.getElementById('cs-sound').autoplay"))
         await js(model.pages[shop.id], "document.getElementById('cs-gif').remove()")
+        if #available(iOS 18, *) {
+            // A Spanish message from the other person, and one of the account's own (with its sent tick).
+            await js(model.pages[shop.id], "document.querySelector('#main .log').insertAdjacentHTML('beforeend', `<div role=row id=cs-es><div data-id=3EB0ES1><div class=copyable-text data-pre-plain-text=\"[4:30 PM] Ana: \"><span class=selectable-text>¿Puedes traer la tabla mañana por la mañana, por favor?</span></div></div></div><div role=row id=cs-es-mine><div data-id=3EB0ES2><div class=copyable-text data-pre-plain-text=\"[4:31 PM] Me: \"><span class=selectable-text>Sí, claro, la llevo mañana temprano a la tienda.</span></div><span aria-label=\" Read \"><svg><title>wds-ic-read</title></svg></span></div></div>`)")
+            check("a message in another language gets a Translate button", await pageBecomes("!!document.querySelector('#cs-es .cs-tr-btn')"))
+            check("the account's own messages and English ones get no Translate button",
+                  await page("!document.querySelector('#cs-es-mine .cs-tr-btn') && !document.querySelector('#main .log [role=row]:not([id^=cs-es]) .cs-tr-btn')"))
+            await js(model.pages[shop.id], "document.getElementById('cs-es').remove(); document.getElementById('cs-es-mine').remove()")
+        }
         await js(model.pages[shop.id], "document.getElementById('cs-back').click()")
         // The chat is closed in WhatsApp only after it has slid away, so it still shows its messages while leaving.
         check("back slides the chat off the list, still showing it", await pageBecomes("!!document.getElementById('main') && !!document.getElementById('main').closest('[data-cs-leave=over]')"))

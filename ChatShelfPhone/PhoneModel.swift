@@ -24,6 +24,8 @@ final class PhoneModel: ObservableObject, PageOwner {
     let mode: RunMode
     let file: ShelfFile
     let notifier: Notifier
+    /// Translate buttons under other people's messages in another language, translated on the iPhone.
+    let translator = Translator()
     private(set) var pages: [UUID: AccountPage] = [:]
     /// Alerts Quiet, Mute or the alerts switch held back (for the self-test).
     private(set) var heldBack = 0
@@ -64,6 +66,7 @@ final class PhoneModel: ObservableObject, PageOwner {
         if let page = pages[account.id] { return page }
         let page = AccountPage(account: account, mode: mode, model: self, fakeUnread: fakeUnread[account.id] ?? 0)
         pages[account.id] = page
+        translator.attach(page.webView)
         page.load()
         return page
     }
