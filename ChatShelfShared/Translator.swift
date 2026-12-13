@@ -261,8 +261,10 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
         const caught = catcher; catcher = null;
         const was = this.muted; this.muted = true;
         const started = play.apply(this, arguments);
-        const stop = () => { this.pause(); this.currentTime = 0; this.muted = was; };
-        Promise.resolve(started).then(stop, stop);
+        let stopped = false;
+        const stop = () => { if (stopped) return; stopped = true; this.pause(); this.currentTime = 0; this.muted = was; };
+        // Stopped once playing starts, or after a second at most: a page not on screen may never start it.
+        Promise.resolve(started).then(stop, stop); setTimeout(stop, 1000);
         const url = this.src || this.currentSrc;
         (sounds.has(url) ? Promise.resolve(sounds.get(url)) : fetch(url).then((r) => r.blob())).then(async (blob) => {
           const bytes = await blob.arrayBuffer();

@@ -471,8 +471,9 @@ enum SelfTest {
             report.check("a voice note from the other person gets Transcribe and translate, the account's own none",
                          await becomes("!!document.querySelector('#cs-vn .cs-vn') && !document.querySelector('#cs-vn-mine .cs-vn')"))
             _ = try? await page.webView.evaluateJavaScript("document.querySelector('#cs-vn .cs-vn').click(); 0")
-            report.check("Transcribe and translate catches the voice note's sound, then leaves the player stopped and unmuted",
-                         await becomes("document.querySelector('#cs-vn .cs-vn-box').hasAttribute('data-cs-heard') && csVnAudio.paused && !csVnAudio.muted"))
+            let heard = await becomes("document.querySelector('#cs-vn .cs-vn-box').hasAttribute('data-cs-heard') && csVnAudio.paused && !csVnAudio.muted")
+            let state = (try? await page.webView.evaluateJavaScript("JSON.stringify({ heard: document.querySelector('#cs-vn .cs-vn-box').hasAttribute('data-cs-heard'), paused: csVnAudio.paused, muted: csVnAudio.muted, box: document.querySelector('#cs-vn .cs-vn-box').textContent })")) as? String ?? ""
+            report.check("Transcribe and translate catches the voice note's sound, then leaves the player stopped and unmuted", heard, state)
             _ = try? await page.webView.evaluateJavaScript("document.getElementById('cs-vn').remove(); document.getElementById('cs-vn-mine').remove(); 0")
         }
         // Phone numbers in short groups and in other scripts' digits, which no digit run of five gives away.
