@@ -116,3 +116,7 @@
 ## 2026-12-13 08:45 John ended the iPhone-only rule; Translate on the Mac too
 - John: "I don't know who set that rule but get rid of it" (the 2026-12-08 iPhone-only rule). Removed from CLAUDE.md, the guard and memory. Mac changes are allowed again; a Mac install still needs his yes for that build.
 - John, 08:45: "Yes, I want it on the Mac too" (Translate on the Mac, after being told it means a Mac build and install with the live copy backed up first). That yes covers this Translate build's cloud check and install on his Mac.
+
+## 2026-12-13 Voice notes: Transcribe and translate
+- Translate review fixes (commit ff277f8): cloud run 49124204539 Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy). Mac installed from that run; iPhone still on aeca6b3.
+- John, 12:15: his voice notes are in Spanish ("Spanish"). Speech-to-text uses Spanish (es) only; no language guessing.
