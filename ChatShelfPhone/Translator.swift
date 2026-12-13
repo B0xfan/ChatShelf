@@ -10,7 +10,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
     /// The phone's own language, which messages are translated into.
     static let target = Locale.Language(identifier: Locale.preferredLanguages.first ?? "en")
 
-    private struct Job { let page: WKWebView; let id: String; let text: String; let source: Locale.Language }
+    private struct Job { weak var page: WKWebView?; let id: String; let text: String; let source: Locale.Language }
     private var jobs: [Job] = []
     /// Held as Any: the configuration type only exists on iOS 18 and later.
     @Published fileprivate var configuration: Any?
@@ -26,7 +26,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             guesser.reset()
             guesser.processString(text)
             guard let (language, sure) = guesser.languageHypotheses(withMaximum: 1).first, sure >= 0.7,
-                  language != .undetermined, language.rawValue != target.languageCode?.identifier else { continue }
+                  language != .undetermined, Locale.Language(identifier: language.rawValue).languageCode != target.languageCode else { continue }
             found[id] = language.rawValue
         }
         return found
@@ -95,9 +95,10 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
         if let next = jobs.first { configuration = TranslationSession.Configuration(source: next.source, target: Self.target) }
     }
 
-    private func reply(_ page: WKWebView, id: String, text: String? = nil, from: String? = nil, error: String? = nil) {
+    private func reply(_ page: WKWebView?, id: String, text: String? = nil, from: String? = nil, error: String? = nil) {
         let answer: [String: String?] = ["id": id, "text": text, "from": from, "error": error]
-        guard let json = Self.json(answer.compactMapValues { $0 }) else { return }
+        // A page whose account was removed meanwhile is gone: nothing to answer.
+        guard let page, let json = Self.json(answer.compactMapValues { $0 }) else { return }
         page.evaluateJavaScript("window.chatShelfTranslated && chatShelfTranslated(\(json))")
     }
 
@@ -119,7 +120,6 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       const icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c1 4 4 7 7 8M11 5c-1 4-4 7-7 8M13 21l4-9 4 9M14.5 18h5"/></svg>';
       // Per message (WhatsApp's id): its language, and its translation once made, so they survive WhatsApp redrawing the row.
       const known = new Map();
-      let count = 0;
       // The account's own messages, told apart as the Mac's chat reader does: WhatsApp's older "true_" id, else a sent tick.
       const mine = (row) => {
         const owner = row.querySelector('[data-id]'), said = /^(true|false)_/.exec(owner ? owner.getAttribute('data-id') || '' : '');
@@ -153,7 +153,9 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
           e.preventDefault(); e.stopPropagation();
           if (k.text) { k.on = !k.on; draw(pre, id); return; }
           k.busy = true; k.error = ''; draw(pre, id);
-          send({ type: 'translate', id, text: k.source, lang: k.lang });
+          // The text as it reads now: opened by Read more, or edited, since it was first seen.
+          const now = bodyOf(pre), text = now ? (now.innerText || '').trim() : '';
+          send({ type: 'translate', id, text: text || k.source, lang: k.lang });
         });
       };
       const scan = () => {
@@ -168,7 +170,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             const body = bodyOf(pre), text = body ? (body.innerText || '').trim() : '';
             if (!text) continue;
             const owner = row.querySelector('[data-id]');
-            id = (owner && owner.getAttribute('data-id')) || 'm' + (++count);
+            id = (owner && owner.getAttribute('data-id')) || 'm' + pre.getAttribute('data-pre-plain-text') + text.slice(0, 80);
             pre.setAttribute('data-cs-tr', id);
             if (!known.has(id)) { known.set(id, { source: text, on: false }); ask.push({ id, text }); }
           }
