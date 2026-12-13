@@ -112,3 +112,7 @@
 - Two review rounds (ponytail-review, code-review), findings fixed (commits e91e319, aeca6b3). Left for the real page: whether WhatsApp's own updates (an edit, a reaction) clash with the box added under a message.
 - The earlier "notice off the side" failure did not come back: cloud run 49121791189 iPhone self-test 0 failed (marked failed only for the missing real-page copy), Mac green, both Translate checks pass.
 - Installed on John's iPhone (commit aeca6b3); launch failed, phone locked. Not yet seen on his real WhatsApp.
+
+## 2026-12-13 08:45 John ended the iPhone-only rule; Translate on the Mac too
+- John: "I don't know who set that rule but get rid of it" (the 2026-12-08 iPhone-only rule). Removed from CLAUDE.md, the guard and memory. Mac changes are allowed again; a Mac install still needs his yes for that build.
+- John, 08:45: "Yes, I want it on the Mac too" (Translate on the Mac, after being told it means a Mac build and install with the live copy backed up first). That yes covers this Translate build's cloud check and install on his Mac.

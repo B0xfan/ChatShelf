@@ -40,7 +40,7 @@ Apple's Translation framework (iOS 18+). Voice notes ("Transcribe and translate"
    If it can't be extracted, tell John written messages shipped alone and ask about voice notes (needs user).
 
 ## Limits
-- No compiling, Simulator, Chrome or Playwright on John's Mac; builds and tests run on GitHub. Never touch Mac-only code (`ChatShelf/`).
+- No compiling, Simulator, Chrome or Playwright on John's Mac; builds and tests run on GitHub.
 - Never quit or reinstall the Chat Shelf he is using on the Mac. Never open an Apple sign-in page.
 - Chat text never goes into notes, logs or commits. Nothing is ever sent automatically.
 

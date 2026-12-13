@@ -2,7 +2,7 @@
 """Blocks the actions John has ruled out for Chat Shelf (see CLAUDE.md) before they run.
 Claude Code PreToolUse hook: reads the tool call as JSON on stdin; exit 2 blocks it and shows the reason to the agent.
 Checks: python3 .claude/hooks/guard_test.py"""
-import json, os, re, sys
+import json, re, sys
 
 YES = "JOHN_SAID_YES=1"  # put in front of the command only after John said yes to this exact install or restart
 
@@ -50,21 +50,10 @@ def bash_reason(cmd):
     return None
 
 
-def edit_reason(path):
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    rel = os.path.relpath(os.path.abspath(path), root)
-    if rel.lower().startswith("chatshelf" + os.sep):  # the Mac's disk ignores case
-        return ("That file is Mac-only code. Chat Shelf work is iPhone only since 2026-12-08: "
-                "ask John before any Mac change.")
-    return None
-
 
 def reason(call):
     args = call.get("tool_input") or {}
-    if call.get("tool_name") == "Bash":
-        return bash_reason(args.get("command", ""))
-    path = args.get("file_path") or args.get("notebook_path")
-    return edit_reason(path) if path else None
+    return bash_reason(args.get("command", "")) if call.get("tool_name") == "Bash" else None
 
 
 if __name__ == "__main__":

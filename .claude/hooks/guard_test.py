@@ -7,7 +7,6 @@ from guard import reason
 ROOT = "/Users/johnhesch/Projects/ChatShelf"
 os.environ["CLAUDE_PROJECT_DIR"] = ROOT
 bash = lambda c: reason({"tool_name": "Bash", "tool_input": {"command": c}})
-edit = lambda p: reason({"tool_name": "Edit", "tool_input": {"file_path": p}})
 
 BLOCKED = [
     "osascript -e 'quit app \"Chat Shelf\"'",
@@ -53,11 +52,4 @@ for c in BLOCKED:
     assert bash(c), f"should block: {c}"
 for c in ALLOWED:
     assert not bash(c), f"should allow: {c} -> {bash(c)}"
-assert edit(f"{ROOT}/ChatShelf/AppDelegate.swift")
-assert edit(f"{ROOT}/ChatShelf/Agent/AgentCLI.swift")
-assert edit(f"{ROOT}/chatshelf/Theme.swift")
-assert not edit(f"{ROOT}/ChatShelfPhone/ShelfScreen.swift")
-assert not edit(f"{ROOT}/ChatShelfShared/AccountPage.swift")
-assert not edit(f"{ROOT}/docs/IPHONE.md")
-assert not edit("/private/tmp/scratch/ChatShelf/notes.md")
 print(f"guard: {len(BLOCKED) + len(ALLOWED) + 7} checks passed")

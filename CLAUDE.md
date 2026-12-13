@@ -4,10 +4,6 @@ Chat Shelf holds John's WhatsApp accounts in one window, on his Mac and his iPho
 The iPhone job's notes, and every yes John has given for it, are in `docs/IPHONE.md`. Read them before asking him anything.
 A guard (`.claude/hooks/guard.py`) blocks most of the rules below; if it stops you, follow its message, never work around it.
 
-## Scope
-- iPhone only since 2026-12-08. Never edit Mac-only code (`ChatShelf/`), and never build or install the Mac app.
-- A change in shared code (`ChatShelfShared/`, `ChatShelfCore/`) also changes the Mac app: say so and ask John first.
-
 ## His live app and his Mac
 - Never quit, reopen or reinstall the Chat Shelf he is using, not even to test. Test in the cloud run or a hidden Debug copy (bundle id `com.johnhesch.chatshelf.debug`, no Dock icon or window).
 - A Mac install (`scripts/install-mac.sh`) needs John's yes for that build; an earlier yes does not carry over.
