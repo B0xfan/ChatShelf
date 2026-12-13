@@ -37,6 +37,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
     /// Gives an account's page the Translate buttons, and listens to them on a channel of its own.
     func attach(_ page: WKWebView) {
         let scripts = page.configuration.userContentController
+        // Voice notes need Apple's newer speech to text: older systems get no button rather than one that only fails.
+        if #available(iOS 26, macOS 26, *) { scripts.addUserScript(WKUserScript(source: "window.chatShelfVoice = true", injectionTime: .atDocumentEnd, forMainFrameOnly: true)) }
         scripts.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         scripts.add(WeakScriptHandler(self), name: "chatShelfTranslate")
     }
@@ -52,7 +54,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             guard let id = body["id"] as? String, let text = body["text"] as? String, let code = body["lang"] as? String else { return }
             translate(text, id: id, from: code, on: page)
         case "voice":
-            guard let id = body["id"] as? String, let audio = body["audio"] as? String, let sound = Data(base64Encoded: audio) else { return }
+            guard let id = body["id"] as? String else { return }
+            guard let audio = body["audio"] as? String, let sound = Data(base64Encoded: audio) else { return reply(page, id: id, error: "Couldn't turn this voice note into text.") }
             // The page names the file type: only known ones become the file's ending.
             let kind = body["kind"] as? String ?? ""
             transcribe(sound, kind: ["m4a", "mp3", "ogg"].contains(kind) ? kind : "wav", id: id, on: page)
@@ -138,12 +141,20 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
         guard let spanish = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "es-CR")) else { throw CocoaError(.featureUnsupported) }
         let transcriber = SpeechTranscriber(locale: spanish, preset: .transcription)
         if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await download.downloadAndInstall() }
+        let audio = try AVAudioFile(forReading: file)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let words = Task { try await transcriber.results.reduce("") { $0 + String($1.text.characters) } }
-        if let end = try await analyzer.analyzeSequence(from: AVAudioFile(forReading: file)) {
-            try await analyzer.finalizeAndFinish(through: end)
-        } else {
+        do {
+            if let end = try await analyzer.analyzeSequence(from: audio) {
+                try await analyzer.finalizeAndFinish(through: end)
+            } else {
+                await analyzer.cancelAndFinishNow()
+            }
+        } catch {
+            // Ended, so the words task stops waiting.
             await analyzer.cancelAndFinishNow()
+            words.cancel()
+            throw error
         }
         return try await words.value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -245,7 +256,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       URL.revokeObjectURL = function (url) { sounds.delete(url); return freed.apply(this, arguments); };
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () {
-        if (!catcher || this.tagName !== 'AUDIO') return play.apply(this, arguments);
+        // Only a sound file the page made itself (a downloaded note), not an alert sound played from WhatsApp's server.
+        if (!catcher || this.tagName !== 'AUDIO' || !(this.src || this.currentSrc || '').startsWith('blob:')) return play.apply(this, arguments);
         const caught = catcher; catcher = null;
         const was = this.muted; this.muted = true;
         const started = play.apply(this, arguments);
@@ -262,14 +274,16 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       };
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function () {
-        if (!catcher || !this.buffer) return start.apply(this, arguments);
+        if (!catcher || !this.buffer || this.buffer.duration < 1) return start.apply(this, arguments);   // shorter: an alert sound
         const caught = catcher; catcher = null;
         wav(this.buffer).then((audio) => caught.resolve({ audio, kind: 'wav' }), caught.reject);
-        // Not played: WhatsApp's player is told it ended, so it shows the play button again.
-        setTimeout(() => this.dispatchEvent(new Event('ended')));
+        // Started unheard and stopped at once: WhatsApp's player gets its ended event and may stop it again safely.
+        this.disconnect(); start.apply(this, arguments); this.stop();
       };
-      const listen = (row) => new Promise((resolve, reject) => {
-        const button = [...row.querySelectorAll('[data-icon], svg title')].find((x) => /play/i.test(x.tagName.toLowerCase() === 'title' ? x.textContent || '' : x.getAttribute('data-icon') || ''));
+      const listen = (anchor, row) => new Promise((resolve, reject) => {
+        // The note's own play button: inside its player first, so a quoted video's play icon above it isn't pressed.
+        const isPlay = (x) => /(^|-)play(-|$)/i.test(x.tagName.toLowerCase() === 'title' ? x.textContent || '' : x.getAttribute('data-icon') || '');
+        const button = [...anchor.querySelectorAll('[data-icon], svg title')].find(isPlay) || [...row.querySelectorAll('[data-icon], svg title')].reverse().find(isPlay);
         // One at a time: a second note's catch would take the first note's sound.
         if (!button || catcher) return reject(new Error(catcher ? 'busy' : 'no play button'));
         const ticket = catcher = { resolve, reject };
@@ -300,9 +314,12 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
           e.preventDefault(); e.stopPropagation();
           if (k.said) { k.on = !k.on; drawVoice(anchor, row, id); return; }
           k.busy = true; k.error = ''; drawVoice(anchor, row, id);
-          listen(row).then((caught) => {
+          const attempt = k.attempt = (k.attempt || 0) + 1;
+          listen(anchor, row).then((caught) => {
             box.setAttribute('data-cs-heard', '');   // the sound was caught (read by the self-check; no words on the page)
             send({ type: 'voice', id, audio: base64(caught.audio), kind: caught.kind });
+            // No answer in 5 minutes (the first time includes downloading Spanish): free the button to try again.
+            setTimeout(() => { if (k.busy && !k.said && k.attempt === attempt) { k.busy = false; k.error = "Couldn't turn this voice note into text."; scan(); } }, 300000);
           }, () => {
             k.busy = false; k.error = "Couldn't play this voice note to listen to it."; scan();
           });
@@ -329,7 +346,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
           draw(pre, id);
         }
         if (ask.length) send({ type: 'languages', items: ask });
-        for (const anchor of main.querySelectorAll('[data-testid="ptt_audio_body"]')) {
+        for (const anchor of window.chatShelfVoice ? main.querySelectorAll('[data-testid="ptt_audio_body"]') : []) {
           const row = anchor.closest('[role=row]');
           if (!row) continue;
           let id = anchor.getAttribute('data-cs-tr');
