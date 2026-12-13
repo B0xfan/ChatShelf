@@ -7,6 +7,8 @@
 
 - 2026-12-06 13:54 CST: John APPROVED the 9 WhatsApp-style screens (page "New: like the WhatsApp app" in the same canvas): "Approved, build it". Covers build, test, review, install on his iPhone. Do not ask again.
 
+- 2026-12-13 08:05 CST: John APPROVED the Translate button design ("New: Translate button" row, same canvas): Translate under the other person's non-English messages, Transcribe and translate on voice notes, Apple's on-device translator. "Ok, approved." Covers build, test, review, install on his iPhone. Do not ask again. If voice notes can't be pulled from WhatsApp's page, ship written messages and come back to him.
+
 ## What was approved
 - Accounts as a row of chips at the top (unread in red, + at the end). Press and hold a chip for
   Rename, Mark as Personal/Business, Mute, Color (6), Move Left/Right, Reload, Remove.
