@@ -70,7 +70,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             same.invalidate()   // the same settings again: invalidating is what makes the task run once more
             configuration = same
         } else {
-            configuration = TranslationSession.Configuration(source: source, target: Self.target)
+            configuration = TranslationSession.Configuration(source: source)   // no target: iPhone picks the phone language it can translate into (a region like en-CR has no pairing of its own)
         }
     }
 
@@ -80,8 +80,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
     fileprivate func run(_ session: TranslationSession) async {
         running = true
         defer { running = false }
-        let source = (configuration as? TranslationSession.Configuration)?.source
-        while let index = jobs.firstIndex(where: { $0.source == source }) {
+        let source = session.sourceLanguage   // the session's own language: the settings may have changed before it started
+        while let index = jobs.firstIndex(where: { $0.source.minimalIdentifier == source?.minimalIdentifier }) {
             let job = jobs.remove(at: index)
             do {
                 let answer = try await session.translate(job.text)
@@ -92,7 +92,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             }
         }
         // Jobs in another language that came in meanwhile get their own session.
-        if let next = jobs.first { configuration = TranslationSession.Configuration(source: next.source, target: Self.target) }
+        if let next = jobs.first { configuration = TranslationSession.Configuration(source: next.source) }
     }
 
     private func reply(_ page: WKWebView?, id: String, text: String? = nil, from: String? = nil, error: String? = nil) {
@@ -164,9 +164,11 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
         const ask = [];
         for (const row of main.querySelectorAll('[role=row]')) {
           const pre = row.querySelector('[data-pre-plain-text]');
-          if (!pre || mine(row)) continue;
+          if (!pre) continue;
           let id = pre.getAttribute('data-cs-tr');
           if (!id) {
+            // Checked once per message: '-' marks the account's own, so the page's frequent changes don't recheck every row.
+            if (mine(row)) { pre.setAttribute('data-cs-tr', '-'); continue; }
             const body = bodyOf(pre), text = body ? (body.innerText || '').trim() : '';
             if (!text) continue;
             const owner = row.querySelector('[data-id]');
@@ -192,6 +194,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       let queued = false;
       new MutationObserver(() => { if (!queued && !document.hidden) { queued = true; setTimeout(() => { queued = false; scan(); }, 300); } })
         .observe(document.body, { childList: true, subtree: true });
+      // Changes while the page was hidden were skipped: look again when it shows.
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) scan(); });
       document.head.appendChild(style);
     })();
     """#
