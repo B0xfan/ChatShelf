@@ -121,3 +121,4 @@
 - Translate review fixes (commit ff277f8): cloud run 49124204539 Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy). Mac installed from that run; iPhone still on aeca6b3.
 - John, 12:15: his voice notes are in Spanish ("Spanish"). Speech-to-text uses Spanish (es) only; no language guessing.
 - John, 12:35: "OMG just do it already" — his yes to install the voice-note build on the Mac (live copy backed up first) and the iPhone once the cloud check passes. Do not ask again.
+- Cloud run 49147576642 (commit 4026ba4): iPhone self-test 0 failed, both voice-note checks pass (marked failed only for the missing real-page copy). Mac green on the second rerun (the known on-off "remove deletes its data store" failed twice; it runs before any voice-note code). Installed on John's iPhone (launch failed, phone locked) and his Mac (old app in ~/Backups/ChatShelf/Chat Shelf-20261213-130612.app). Not yet seen on a real voice note.
