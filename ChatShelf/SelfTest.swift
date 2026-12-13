@@ -446,9 +446,9 @@ enum SelfTest {
         report.check("chats inspect shows the page's structure with digits masked and no message text",
                      (inspected["messageRows"] as? [JSONObject])?.count == 4 && (inspected["listRows"] as? [JSONObject])?.count == 2
                      && JSON.string(inspected).contains("wds-ic-read") && !JSON.string(inspected).contains("pick it up"), "\(inspected)")
-        if #available(macOS 15, *), let page = model.pages[ids[0]] {
+        if #available(macOS 15, *), let page = model.pages[model.accounts[0].id] {
             // A Spanish message from the other person, and one of the account's own (with its sent tick).
-            _ = try? await page.webView.evaluateJavaScript("document.querySelector('#main .log').insertAdjacentHTML('beforeend', `<div role=row id=cs-es><div data-id=3EB0ES1><div class=copyable-text data-pre-plain-text=\"[4:30 PM] Ana: \"><span class=selectable-text>¿Puedes traer la tabla mañana por la mañana, por favor?</span></div></div></div><div role=row id=cs-es-mine><div data-id=3EB0ES2><div class=copyable-text data-pre-plain-text=\"[4:31 PM] Me: \"><span class=selectable-text>Sí, claro, la llevo mañana temprano a la tienda.</span></div><span aria-label=\" Read \"><svg><title>wds-ic-read</title></svg></span></div></div>`); 0")
+            _ = try? await page.webView.evaluateJavaScript("document.querySelector('#main .log').insertAdjacentHTML('beforeend', `<div role=row id=cs-es><div data-id=3EB0ES1><div class=copyable-text data-pre-plain-text=\"[4:30 PM] Ana: \"><span class=selectable-text>¿Puedes traer la tabla mañana por la mañana, por favor?</span></div></div></div><div role=row id=cs-es-mine><div data-id=3EB0ES2><div class=copyable-text data-pre-plain-text=\"[4:31 PM] Me: \"><span class=selectable-text>Sí, claro, la llevo mañana temprano a la tienda.</span></div><span aria-label=\" Read \"><svg><title>wds-ic-read</title></svg></span></div></div>`); chatShelfLanguages({}); 0")
             var shown = false
             for _ in 0..<50 where !shown {
                 shown = (try? await page.webView.evaluateJavaScript("!!document.querySelector('#cs-es .cs-tr-btn')")) as? Bool == true

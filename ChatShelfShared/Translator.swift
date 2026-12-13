@@ -120,6 +120,10 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
       const icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c1 4 4 7 7 8M11 5c-1 4-4 7-7 8M13 21l4-9 4 9M14.5 18h5"/></svg>';
       // Per message (WhatsApp's id): its language, and its translation once made, so they survive WhatsApp redrawing the row.
       const known = new Map();
+      // What each box last showed, kept here and not on the page, where an agent's page-structure readout would see the text.
+      const drawn = new WeakMap();
+      // A row without WhatsApp's id gets one made from its sender line and text, hashed so no text sits on the page.
+      const hash = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) | 0; return 'm' + (h >>> 0).toString(36); };
       // The account's own messages, told apart as the Mac's chat reader does: WhatsApp's older "true_" id, else a sent tick.
       const mine = (row) => {
         const owner = row.querySelector('[data-id]'), said = /^(true|false)_/.exec(owner ? owner.getAttribute('data-id') || '' : '');
@@ -142,8 +146,8 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
         const label = k.busy ? 'Translating…' : showing ? 'Show original' : 'Translate';
         const html = (showing ? `<span class="cs-tr" dir="auto"></span><span class="cs-tr-note"></span>` : k.error ? `<span class="cs-tr-note"></span>` : '')
           + `<button type="button" class="cs-tr-btn"${k.busy ? ' disabled' : ''}>${icon}<span>${label}</span></button>`;
-        if (box.getAttribute('data-cs-drawn') === html + k.text + k.error) return;   // unchanged: no page change, no loop
-        box.setAttribute('data-cs-drawn', html + k.text + k.error);
+        if (drawn.get(box) === html + k.text + k.error) return;   // unchanged: no page change, no loop
+        drawn.set(box, html + k.text + k.error);
         box.innerHTML = html;
         if (showing) { box.querySelector('.cs-tr').textContent = k.text; box.querySelector('.cs-tr-note').textContent = 'Translated from ' + k.from; }
         else if (k.error) box.querySelector('.cs-tr-note').textContent = k.error;
@@ -172,7 +176,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             const body = bodyOf(pre), text = body ? (body.innerText || '').trim() : '';
             if (!text) continue;
             const owner = row.querySelector('[data-id]');
-            id = (owner && owner.getAttribute('data-id')) || 'm' + pre.getAttribute('data-pre-plain-text') + text.slice(0, 80);
+            id = (owner && owner.getAttribute('data-id')) || hash(pre.getAttribute('data-pre-plain-text') + text.slice(0, 80));
             pre.setAttribute('data-cs-tr', id);
             if (!known.has(id)) { known.set(id, { source: text, on: false }); ask.push({ id, text }); }
           }

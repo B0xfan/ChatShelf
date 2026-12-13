@@ -369,6 +369,10 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.1;
+				OTHER_LDFLAGS = (
+					"-weak_framework",
+					Translation,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf.debug;
 				PRODUCT_MODULE_NAME = ChatShelf;
 				PRODUCT_NAME = ChatShelf;
@@ -402,6 +406,10 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.1;
+				OTHER_LDFLAGS = (
+					"-weak_framework",
+					Translation,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.johnhesch.chatshelf;
 				PRODUCT_MODULE_NAME = ChatShelf;
 				PRODUCT_NAME = ChatShelf;
