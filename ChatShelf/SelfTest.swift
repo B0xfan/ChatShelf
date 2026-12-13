@@ -446,6 +446,20 @@ enum SelfTest {
         report.check("chats inspect shows the page's structure with digits masked and no message text",
                      (inspected["messageRows"] as? [JSONObject])?.count == 4 && (inspected["listRows"] as? [JSONObject])?.count == 2
                      && JSON.string(inspected).contains("wds-ic-read") && !JSON.string(inspected).contains("pick it up"), "\(inspected)")
+        if #available(macOS 15, *), let page = model.pages[ids[0]] {
+            // A Spanish message from the other person, and one of the account's own (with its sent tick).
+            _ = try? await page.webView.evaluateJavaScript("document.querySelector('#main .log').insertAdjacentHTML('beforeend', `<div role=row id=cs-es><div data-id=3EB0ES1><div class=copyable-text data-pre-plain-text=\"[4:30 PM] Ana: \"><span class=selectable-text>¿Puedes traer la tabla mañana por la mañana, por favor?</span></div></div></div><div role=row id=cs-es-mine><div data-id=3EB0ES2><div class=copyable-text data-pre-plain-text=\"[4:31 PM] Me: \"><span class=selectable-text>Sí, claro, la llevo mañana temprano a la tienda.</span></div><span aria-label=\" Read \"><svg><title>wds-ic-read</title></svg></span></div></div>`); 0")
+            var shown = false
+            for _ in 0..<50 where !shown {
+                shown = (try? await page.webView.evaluateJavaScript("!!document.querySelector('#cs-es .cs-tr-btn')")) as? Bool == true
+                if !shown { try? await Task.sleep(nanoseconds: 100_000_000) }
+            }
+            let hidden = (try? await page.webView.evaluateJavaScript("document.hidden")) as? Bool
+            report.check("a message in another language gets a Translate button", shown, "page hidden \(String(describing: hidden))")
+            report.check("the account's own messages and English ones get no Translate button",
+                         (try? await page.webView.evaluateJavaScript("!document.querySelector('#cs-es-mine .cs-tr-btn') && !document.querySelector('#main .log [role=row]:not([id^=cs-es]) .cs-tr-btn')")) as? Bool == true)
+            _ = try? await page.webView.evaluateJavaScript("document.getElementById('cs-es').remove(); document.getElementById('cs-es-mine').remove(); 0")
+        }
         // Phone numbers in short groups and in other scripts' digits, which no digit run of five gives away.
         let grouped = "document.getElementById('main').insertAdjacentHTML('beforeend', '<span class=cs-grouped>ring 8888-1111, +506 8888 1111 or \u{0668}\u{0668}\u{0668}\u{0668}\u{0661}\u{0661}\u{0661}\u{0661}</span>')"
         _ = try? await model.pages[model.accounts[0].id]?.webView.evaluateJavaScript(grouped)

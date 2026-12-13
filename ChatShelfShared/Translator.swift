@@ -3,11 +3,11 @@ import SwiftUI
 import Translation
 import WebKit
 
-/// Translate under the other person's messages that aren't in the phone's language (John, 2026-12-13).
-/// Done on the iPhone by Apple's translator: no chat text leaves the phone, and none is written to the diary.
+/// Translate under the other person's messages that aren't in the device's language (John, 2026-12-13).
+/// Done on the device by Apple's translator (iPhone software 18, macOS 15 or newer): no chat text leaves it, and none is logged.
 @MainActor
 final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
-    /// The phone's own language, which messages are translated into.
+    /// The device's own language: messages in it get no button.
     static let target = Locale.Language(identifier: Locale.preferredLanguages.first ?? "en")
 
     private struct Job { weak var page: WKWebView?; let id: String; let text: String; let source: Locale.Language }
@@ -18,7 +18,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
     /// Which of the page's messages are in another language, for the page to give those a Translate button.
     /// shortcut: one language per message from Apple's language guesser; very short messages ("ok") get no button.
     static func languages(of items: [[String: String]]) -> [String: String] {
-        guard #available(iOS 18, *) else { return [:] }
+        guard #available(iOS 18, macOS 15, *) else { return [:] }
         var found: [String: String] = [:]
         let guesser = NLLanguageRecognizer()
         for item in items {
@@ -61,7 +61,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
 
     /// A tap on Translate: queued, then run by the translation task on the screen.
     func translate(_ text: String, id: String, from code: String, on page: WKWebView) {
-        guard #available(iOS 18, *) else { return reply(page, id: id, error: "Translate needs iPhone software 18 or newer.") }
+        guard #available(iOS 18, macOS 15, *) else { return reply(page, id: id, error: "Translate needs iPhone software 18 or macOS 15 or newer.") }
         let source = Locale.Language(identifier: code)
         jobs.append(Job(page: page, id: id, text: text, source: source))
         // While a translation runs, it picks up this job (same language) or starts this language's session when it ends.
@@ -70,13 +70,13 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
             same.invalidate()   // the same settings again: invalidating is what makes the task run once more
             configuration = same
         } else {
-            configuration = TranslationSession.Configuration(source: source)   // no target: iPhone picks the phone language it can translate into (a region like en-CR has no pairing of its own)
+            configuration = TranslationSession.Configuration(source: source)   // no target: the system picks the device language it can translate into (a region like en-CR has no pairing of its own)
         }
     }
 
     private var running = false
 
-    @available(iOS 18, *)
+    @available(iOS 18, macOS 15, *)
     fileprivate func run(_ session: TranslationSession) async {
         running = true
         defer { running = false }
@@ -180,7 +180,7 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
         }
         if (ask.length) send({ type: 'languages', items: ask });
       };
-      // The phone's answers: which messages are in another language, then each translation.
+      // The device's answers: which messages are in another language, then each translation.
       window.chatShelfLanguages = (found) => {
         for (const id in found) { const k = known.get(id); if (k) k.lang = found[id]; }
         scan();
@@ -201,13 +201,13 @@ final class Translator: NSObject, ObservableObject, WKScriptMessageHandler {
     """#
 }
 
-/// Runs the translations the page asks for. Sits behind the page: iPhone's translator only works from a SwiftUI view,
+/// Runs the translations the page asks for. Sits behind the page: Apple's translator only works from a SwiftUI view,
 /// which is also where it asks to download a language the first time.
 struct TranslationRunner: View {
     @ObservedObject var translator: Translator
 
     var body: some View {
-        if #available(iOS 18, *) {
+        if #available(iOS 18, macOS 15, *) {
             Color.clear.translationTask(translator.configuration as? TranslationSession.Configuration) { session in
                 await translator.run(session)
             }

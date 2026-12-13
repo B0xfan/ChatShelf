@@ -16,6 +16,7 @@ struct ShelfView: View {
         }
         .frame(minWidth: 760, minHeight: 480)
         .tint(Theme.personal)
+        .background(TranslationRunner(translator: model.translator))
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .add:

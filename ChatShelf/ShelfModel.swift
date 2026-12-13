@@ -46,6 +46,8 @@ final class ShelfModel: ObservableObject {
     let mode: RunMode
     let file: ShelfFile
     let notifier: Notifier
+    /// Translate buttons under other people's messages in another language, translated on the Mac.
+    let translator = Translator()
     private(set) var pages: [UUID: AccountPage] = [:]
     /// Alerts the Quiet switch or the Notifications setting held back (for the self-test).
     private(set) var heldBack = 0
@@ -91,6 +93,7 @@ final class ShelfModel: ObservableObject {
         if let page = pages[account.id] { return page }
         let page = AccountPage(account: account, mode: mode, model: self, fakeUnread: fakeUnread[account.id] ?? 0)
         pages[account.id] = page
+        translator.attach(page.webView)
         page.load()
         return page
     }
