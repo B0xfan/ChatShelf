@@ -106,3 +106,9 @@
 - Cause: a first invite to a number WhatsApp shows by a business name (Pet It Be) was saved under that name with "number unknown"; a chat with no messages is not in the chat list, so Send couldn't find it.
 - Fix: a chat Chat Shelf opened by number keeps that number; Send and Open Chat fall back to the number when the name isn't listed.
 - Review found a listed business chat would be stuck (fixed: a chat opened by name that shows no number goes by the draft's number). The fake page now opens a known number's existing chat like WhatsApp. Cloud run 48992448430: Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy). Installed on John's Mac (commit 8fa0805; old app in ~/Backups/ChatShelf/Chat Shelf-20261212-094802.app). Pet It Be draft redone: now carries +506 6155 4517. Branch not merged to main yet.
+
+## 2026-12-13 Translate button (branch feat/translate)
+- Built per the 08:05 approval: Translate under the other person's messages in another language, Apple's on-device translator (iPhone software 18+). Written messages only; voice notes not started (the audio's place on WhatsApp's page not yet checked: no voice note in the open chat, and the chat tool opens nothing).
+- Two review rounds (ponytail-review, code-review), findings fixed (commits e91e319, aeca6b3). Left for the real page: whether WhatsApp's own updates (an edit, a reaction) clash with the box added under a message.
+- The earlier "notice off the side" failure did not come back: cloud run 49121791189 iPhone self-test 0 failed (marked failed only for the missing real-page copy), Mac green, both Translate checks pass.
+- Installed on John's iPhone (commit aeca6b3); launch failed, phone locked. Not yet seen on his real WhatsApp.
