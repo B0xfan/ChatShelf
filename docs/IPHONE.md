@@ -120,3 +120,4 @@
 ## 2026-12-13 Voice notes: Transcribe and translate
 - Translate review fixes (commit ff277f8): cloud run 49124204539 Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy). Mac installed from that run; iPhone still on aeca6b3.
 - John, 12:15: his voice notes are in Spanish ("Spanish"). Speech-to-text uses Spanish (es) only; no language guessing.
+- John, 12:35: "OMG just do it already" — his yes to install the voice-note build on the Mac (live copy backed up first) and the iPhone once the cloud check passes. Do not ask again.
