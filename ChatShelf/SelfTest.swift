@@ -457,8 +457,23 @@ enum SelfTest {
             let hidden = (try? await page.webView.evaluateJavaScript("document.hidden")) as? Bool
             report.check("a message in another language gets a Translate button", shown, "page hidden \(String(describing: hidden))")
             report.check("the account's own messages and English ones get no Translate button",
-                         (try? await page.webView.evaluateJavaScript("!document.querySelector('#cs-es-mine .cs-tr-btn') && !document.querySelector('#main .log [role=row]:not([id^=cs-es]) .cs-tr-btn')")) as? Bool == true)
+                         (try? await page.webView.evaluateJavaScript("!document.querySelector('#cs-es-mine .cs-tr-btn') && !document.querySelector('#main .log [role=row]:not([id^=cs-es]) .cs-tr-btn:not(.cs-vn)')")) as? Bool == true)
             _ = try? await page.webView.evaluateJavaScript("document.getElementById('cs-es').remove(); document.getElementById('cs-es-mine').remove(); 0")
+            func becomes(_ script: String) async -> Bool {
+                for _ in 0..<50 {
+                    if (try? await page.webView.evaluateJavaScript(script)) as? Bool == true { return true }
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                return false
+            }
+            // The page is hidden, so it is told to look again rather than waiting for it to notice the change.
+            _ = try? await page.webView.evaluateJavaScript(FakePage.voiceNotes + "; chatShelfLanguages({}); 0")
+            report.check("a voice note from the other person gets Transcribe and translate, the account's own none",
+                         await becomes("!!document.querySelector('#cs-vn .cs-vn') && !document.querySelector('#cs-vn-mine .cs-vn')"))
+            _ = try? await page.webView.evaluateJavaScript("document.querySelector('#cs-vn .cs-vn').click(); 0")
+            report.check("Transcribe and translate catches the voice note's sound, then leaves the player stopped and unmuted",
+                         await becomes("document.querySelector('#cs-vn .cs-vn-box').hasAttribute('data-cs-heard') && csVnAudio.paused && !csVnAudio.muted"))
+            _ = try? await page.webView.evaluateJavaScript("document.getElementById('cs-vn').remove(); document.getElementById('cs-vn-mine').remove(); 0")
         }
         // Phone numbers in short groups and in other scripts' digits, which no digit run of five gives away.
         let grouped = "document.getElementById('main').insertAdjacentHTML('beforeend', '<span class=cs-grouped>ring 8888-1111, +506 8888 1111 or \u{0668}\u{0668}\u{0668}\u{0668}\u{0661}\u{0661}\u{0661}\u{0661}</span>')"

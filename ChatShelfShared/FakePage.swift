@@ -5,6 +5,21 @@ import Foundation
 enum FakePage {
     static let baseURL = URL(string: "https://chatshelf-selftest.invalid/")!
 
+    /// For the Translate self-check: a voice note from Ana whose play button plays a one-second tone through an audio element,
+    /// as WhatsApp Web does (window.csVnAudio), and one of the account's own (with its sent tick), which gets no button.
+    static let voiceNotes = #"""
+    (() => {
+      document.querySelector('#main .log').insertAdjacentHTML('beforeend', `<div role=row id=cs-vn><div data-id=3EB0VN1><div data-testid=ptt_audio_body aria-label="Voice message"><span id=cs-vn-play role=button><svg><title>ic-play-arrow-filled</title></svg></span></div></div></div><div role=row id=cs-vn-mine><div data-id=3EB0VN2><div data-testid=ptt_audio_body aria-label="Voice message"><svg><title>ic-play-arrow-filled</title></svg></div><span aria-label=" Read "><svg><title>wds-ic-read</title></svg></span></div></div>`);
+      const n = 8000, v = new DataView(new ArrayBuffer(44 + n * 2)), tag = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+      tag(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); tag(8, 'WAVE'); tag(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); tag(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 3) * 8000, true);
+      const a = window.csVnAudio = new Audio();
+      document.getElementById('cs-vn-play').addEventListener('click', () => { a.src = URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' })); a.play().catch(() => {}); });
+      return 0;
+    })()
+    """#
+
     /// With `phone` (digits only), the page opens like WhatsApp Web's `send?phone=` address: a new chat with that number,
     /// or WhatsApp's "invalid number" box for a number that starts 5060000 (not on WhatsApp).
     static func html(name: String, unread: Int, phone: String? = nil) -> String {
