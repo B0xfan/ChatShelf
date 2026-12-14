@@ -739,6 +739,12 @@ enum SelfTest {
         let _: Bool? = await js("document.querySelector('#main footer [contenteditable]').textContent = ''; true")
         model.discardDraft(leo2?.id ?? UUID())
         report.check("Discard takes the draft off for good", model.drafts.isEmpty && model.file.loadDrafts().isEmpty && model.draftProblems.isEmpty)
+        // WhatsApp turns a "- " line into a "• " bullet as it is typed; the typed-in check must still know the reply.
+        let list = await draft("Leo Surf", "Two things:\n- Bring towels\n- Come at 4")
+        await model.sendDraft(list?.id ?? UUID())
+        let listSent: [String] = await js("chatShelfTest.sent") ?? []
+        report.check("Send accepts a reply whose \"- \" lines WhatsApp turns into bullets", listSent.last == "Two things:\n• Bring towels\n• Come at 4"
+                     && model.drafts.isEmpty && model.draftProblems.isEmpty, "\(listSent) \(model.draftProblems)")
 
         // A first invite to a number WhatsApp shows by a business name: the draft keeps the number, and Send finds the chat by it,
         // since a chat with no messages yet is not in the chat list.

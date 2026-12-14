@@ -107,6 +107,14 @@ enum FakePage {
           var composer = document.querySelector("#main footer [contenteditable]");
           composer.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
           composer.addEventListener("beforeinput", function (e) { if (e.inputType === "insertParagraph") { e.preventDefault(); send(); } });
+          // Like WhatsApp Web (seen 2026-12-14): a line typed starting with "- " turns into a "• " bullet in the box.
+          composer.addEventListener("input", function () {
+            var walk = document.createTreeWalker(composer, NodeFilter.SHOW_TEXT), node;
+            while ((node = walk.nextNode())) {
+              var lineStart = !node.previousSibling || node.previousSibling.nodeName === "BR";
+              if (lineStart && /^-[ \\u00a0]/.test(node.data)) { node.replaceData(0, 2, "• "); }
+            }
+          });
           document.querySelector("#main footer button").addEventListener("click", send);
           // Like WhatsApp Web: the last message's line, with a sent tick when it is the owner's own.
           function renderRows() {
