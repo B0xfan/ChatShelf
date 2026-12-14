@@ -129,4 +129,4 @@
 - Fix (9a1fd8f): the check leaves out list marks at the start of a line (-, *, •, 1., also a doubled mark) on both sides. Only "-" to "•" is seen on the real page; "*" and numbered lines are handled without being verified.
 - Reviews: ponytail-review clean; code-review found 2, one fixed (doubled mark). Left open: if WhatsApp carries a bullet onto a following plain line, that line would go out with a bullet and the check would not notice.
 - Cloud run 49333533567: Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy).
-- Not installed on John's Mac: the house rule needs his yes for this build. Branch not merged to main.
+- John, 2026-12-14 12:04: "yes" (answering "Install it on your Mac now?" for this build). Installed on his Mac from run 49333533567 (commit 9a1fd8f); old app in ~/Backups/ChatShelf/Chat Shelf-20261214-120537.app. Branch not merged to main.
