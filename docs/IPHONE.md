@@ -122,3 +122,11 @@
 - John, 12:15: his voice notes are in Spanish ("Spanish"). Speech-to-text uses Spanish (es) only; no language guessing.
 - John, 12:35: "OMG just do it already" — his yes to install the voice-note build on the Mac (live copy backed up first) and the iPhone once the cloud check passes. Do not ask again.
 - Cloud run 49147576642 (commit 4026ba4): iPhone self-test 0 failed, both voice-note checks pass (marked failed only for the missing real-page copy). Mac green on the second rerun (the known on-off "remove deletes its data store" failed twice; it runs before any voice-note code). Installed on John's iPhone (launch failed, phone locked) and his Mac (old app in ~/Backups/ChatShelf/Chat Shelf-20261213-130612.app). Not yet seen on a real voice note.
+
+## 2026-12-14 Send failed on a reply with "- " lines (branch fix/draft-bullets, from feat/translate)
+- Bug: Send on the Drafts page said the reply "did not appear in the message box". WhatsApp Web turns a line typed as "- " into a "•" bullet, and the typed-in check compared the text exactly. Nothing was sent.
+- Red first: the fake page now makes "- " lines into "• " like WhatsApp; new Mac self-test check "Send accepts a reply whose "- " lines WhatsApp turns into bullets" failed with John's exact error (cloud run 49322673568, after two runs that got no Mac machine).
+- Fix (9a1fd8f): the check leaves out list marks at the start of a line (-, *, •, 1., also a doubled mark) on both sides. Only "-" to "•" is seen on the real page; "*" and numbered lines are handled without being verified.
+- Reviews: ponytail-review clean; code-review found 2, one fixed (doubled mark). Left open: if WhatsApp carries a bullet onto a following plain line, that line would go out with a bullet and the check would not notice.
+- Cloud run 49333533567: Mac green, iPhone self-test 0 failed (marked failed only for the missing real-page copy).
+- Not installed on John's Mac: the house rule needs his yes for this build. Branch not merged to main.
