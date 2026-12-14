@@ -425,8 +425,9 @@ enum ChatReader {
       if (sentSince(before)) {
         return fail("sent", "WhatsApp sent a message while the reply was being typed in \\"" + opened.name + "\\". Do not try again; tell John.");
       }
-      const typed = (box.innerText || "").replace(/\\s+/g, " ").trim();
-      if (!typed.includes(text.replace(/\\s+/g, " ").trim())) {
+      // WhatsApp turns a line typed as "- " (maybe "* " or "1. " too) into a list item as it goes in (and may carry the mark to the next line), so list marks are left out of the match.
+      const plain = (s) => (s || "").replace(/^[^\\S\\n]*(?:(?:[-*•]|\\d+\\.)[^\\S\\n]+)+/gm, "").replace(/\\s+/g, " ").trim();
+      if (!plain(box.innerText).includes(plain(text))) {
         return fail("invalid", "the reply did not appear in the message box of \\"" + opened.name + "\\".");
       }
       return { chat: opened.name, drafted: true, sent: false };
