@@ -15,7 +15,7 @@ All Chat Shelf building and testing happens on GitHub (B0xfan/ChatShelf, public,
 4. **Read the result.**
    - Jobs: `gh run view <id> -R B0xfan/ChatShelf --json jobs -q '.jobs[] | "\(.name) \(.conclusion)"'`
    - Failures: `gh run view <id> -R B0xfan/ChatShelf --log-failed | grep -E "FAIL|failed|error:" | head -40`
-   - Known noise, not a failure of the change: "missing real-page copy" (kept out of the public project) and the Mac test "remove deletes its data store" (passes on a rerun; rerun once if no Mac code changed).
+   - Known noise, not a failure of the change: the Mac test "remove deletes its data store" (passes on a rerun; rerun once if no Mac code changed).
    - A real failure: fix it in the same job and go back to step 1 (at most two rounds, then tell John what is left).
 5. **Get the pictures.** `gh run download <id> -R B0xfan/ChatShelf -n ios-shots -D <scratchpad>/run-<id>`. For "before" pictures, download `ios-shots` from the last green run on `main` the same way (pictures are kept 3 days; if gone, say there is no before). Look at every changed screen yourself (Read the image) before showing it: a visual fix is done only when you have seen it.
 6. **Show John.** Publish one Artifacts page for the job (Artifact tool; the quickstart and `artifact-design` skill come first): the changed screens before and after, light and dark, and one plain line of result ("iPhone self-test: 0 failed"). Republish the same page for later runs in the job. Point him to it by name and link.

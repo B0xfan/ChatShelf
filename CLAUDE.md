@@ -18,6 +18,6 @@ A guard (`.claude/hooks/guard.py`) blocks most of the rules below; if it stops y
 
 ## Checking a change
 - Use the `cloud-check` skill: it starts the GitHub run, waits, and puts the test result and screen pictures in his Artifacts.
-- Known noise in a cloud run: "missing real-page copy" (kept out of the public project) and the Mac test "remove deletes its data store" (fails now and then, passes on a rerun).
+- Known noise in a cloud run: the Mac test "remove deletes its data store" (fails now and then, passes on a rerun).
 - When John pastes a screen recording, only a still arrives: export the video from Photos by its id (see the memory note on screen recordings).
 - "Run all BAMA skills" means invoke every applicable `bama:*` skill and list each one skipped with the reason.
