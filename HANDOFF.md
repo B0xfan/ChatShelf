@@ -58,4 +58,9 @@ Apple's Translation framework (iOS 18+). Voice notes ("Transcribe and translate"
   The page's "are you sure?" boxes (Revoke owner, Take off the site) show as a sheet.
 - Self-test: own store, title count, Admin/Drafts/account switching, link routing, a clicked chatshelf:// link handed over and
   switching to the chat in place, the Admin page staying in the window, its throwaway store deleted. Screen picture `admin-*`.
-- Cloud run 49539168720 started (commit on feat/admin-icon).
+- Reviews: ponytail-review (1 lean fix) and two code-review rounds, all findings fixed. Security fix asked by the coordinator:
+  only https playapages.com (default port) shows in the pane; data:/blob: refused, about:blank only before the first page;
+  "are you sure?" boxes only from Playa Pages' own page; the subtitle shows the real page's host. Also: Admin icon, leaving
+  Admin and Reload go back to /admin from a listing page; the badge keeps its count off /admin; offline shows Try Again.
+- Cloud run 49539932280 (commit 5986a40): iPhone 0 failed; Mac one failure, "test stores and file cleaned up" (the Admin
+  test store was still held when deleted), fixed in e5346d0. Cloud run 49543486839 on e5346d0 started.
