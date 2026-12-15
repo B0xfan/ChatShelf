@@ -228,8 +228,9 @@ final class ShelfModel: ObservableObject {
     }
 
     private func removeStore(_ storeID: UUID) async {
-        // WebKit refuses while a page still uses the store, so give it a moment and try again.
-        for attempt in 0..<4 {
+        // WebKit refuses while a page still uses the store, so give it a moment and try again (about 8 s in all:
+        // with the Admin page open too, letting a page's process go takes longer than 3 s on the cloud Mac).
+        for attempt in 0..<6 {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 500_000_000 * UInt64(attempt)) }
             do {
                 try await WKWebsiteDataStore.remove(forIdentifier: storeID)
