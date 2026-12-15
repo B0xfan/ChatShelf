@@ -936,6 +936,26 @@ enum SelfTest {
         _ = try? await admin.webView.evaluateJavaScript("document.title = 'Admin'; 0")
         let cleared = await waitUntil { model.adminWaiting == 0 }
         report.check("the Admin icon's count follows the page title \"(n) Admin\"", counted && followed && cleared, "\(model.adminWaiting)")
+        report.check("the Admin subtitle shows the host of the page really shown", model.adminHost == "playapages.com", model.adminHost)
+        // A page sent to a data: or blob: address never shows under the playapages.com title (it could ask for the password).
+        _ = try? await admin.webView.evaluateJavaScript("""
+            location.href = 'data:text/html,<title>(9) Admin</title>'; 0
+            """)
+        let spoofed = await waitUntil(seconds: 2) { model.adminWaiting == 9 || admin.webView.url?.scheme != "https" }
+        _ = try? await admin.webView.evaluateJavaScript("location.href = URL.createObjectURL(new Blob(['x'], {type: 'text/html'})); 0")
+        let blobbed = await waitUntil(seconds: 2) { admin.webView.url?.scheme != "https" }
+        report.check("the Admin pane refuses top-level data: and blob: pages", !spoofed && !blobbed && model.adminHost == "playapages.com",
+                     admin.webView.url?.absoluteString ?? "nil")
+        let allows = { (link: String, main: Bool, first: Bool) in AdminPage.allows(URL(string: link)!, mainFrame: main, firstLoad: first) }
+        report.check("about:blank loads in the Admin pane only before its first page; frames only from Playa Pages or about:",
+                     allows("about:blank", true, true) && !allows("about:blank", true, false) && !allows("about:srcdoc", true, true)
+                     && allows("about:srcdoc", false, false) && allows("https://playapages.com/x", false, false)
+                     && !allows("https://example.org/", false, false) && !allows("data:text/html,x", false, false)
+                     && !allows("blob:https://playapages.com/1", true, false) && !allows("http://playapages.com/admin", true, false))
+        report.check("only Playa Pages' own https page may open an are-you-sure or notice box on the Admin pane",
+                     AdminPage.trusted(scheme: "https", host: "playapages.com") && AdminPage.trusted(scheme: "https", host: "PlayaPages.com")
+                     && !AdminPage.trusted(scheme: "http", host: "playapages.com") && !AdminPage.trusted(scheme: "data", host: "")
+                     && !AdminPage.trusted(scheme: "https", host: "playapages.com.example.org") && !AdminPage.trusted(scheme: "", host: ""))
         model.select(model.accounts[0].id)
         model.showAdmin()
         let shown = model.showingAdmin && !model.showingDrafts
@@ -949,7 +969,8 @@ enum SelfTest {
                      route("https://playapages.com/admin") == .stay && route("https://PlayaPages.com/l/ana") == .stay
                      && route("chatshelf://chat?phone=1") == .chatLink && route("https://wa.me/50688882222") == .browser
                      && route("https://playapages.com.example.org/admin") == .browser && route("http://playapages.com/admin") == .browser
-                     && route("mailto:a@b.c") == .browser && route("file:///etc/hosts") == .ignore)
+                     && route("mailto:a@b.c") == .browser && route("file:///etc/hosts") == .ignore
+                     && route("data:text/html,x") == .ignore && route("blob:https://playapages.com/1") == .ignore && route("about:blank") == .ignore)
     }
 
     /// Agent Activity keeps 7 days, newest first, in the test run's own folder.

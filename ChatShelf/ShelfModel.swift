@@ -41,6 +41,8 @@ final class ShelfModel: ObservableObject {
     @Published var showingAdmin = false
     /// What waits on the Admin page, from its title "(n) Admin", for the sidebar badge.
     @Published private(set) var adminWaiting = 0
+    /// The host of the page the Admin pane really shows, for the window's subtitle.
+    @Published private(set) var adminHost = ""
     /// Drafts being sent now, and why a draft's last Send or Open Chat didn't work.
     @Published var draftsSending: Set<UUID> = []
     @Published var draftProblems: [UUID: String] = [:]
@@ -109,8 +111,10 @@ final class ShelfModel: ObservableObject {
     /// The Admin page, made the first time it is needed.
     var admin: AdminPage {
         if let adminPage { return adminPage }
-        let page = AdminPage(mode: mode, onWaiting: { [weak self] count in
-            if self?.adminWaiting != count { self?.adminWaiting = count }
+        let page = AdminPage(mode: mode, onChange: { [weak self] count, host in
+            guard let self else { return }
+            if adminWaiting != count { adminWaiting = count }
+            if adminHost != host { adminHost = host }
         }, onChatLink: { [weak self] url in self?.openLinks?([url]) })
         adminPage = page
         return page

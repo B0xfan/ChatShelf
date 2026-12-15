@@ -15,28 +15,42 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     enum Route: Equatable { case stay, chatLink, browser, ignore }
 
-    /// Where a link clicked on the admin page goes: Playa Pages stays in the pane, a chatshelf:// link goes to the app's
-    /// own link handling, other web, mail and phone links open outside, anything else is dropped.
+    /// Where a link clicked on the admin page goes: only https Playa Pages stays in the pane, a chatshelf:// link goes to
+    /// the app's own link handling, other web, mail and phone links open outside, anything else (data:, blob:, file:) is dropped,
+    /// so no other page can show under the "playapages.com" title and ask for the admin password.
     static func route(_ url: URL) -> Route {
         switch url.scheme?.lowercased() {
         case "chatshelf": return .chatLink
-        case "about", "data", "blob": return .stay
         case "https" where url.host?.lowercased() == address.host: return .stay
         case "http", "https", "mailto", "tel": return .browser
         default: return .ignore
         }
     }
 
+    /// Whether a page may load: https Playa Pages anywhere; about:blank in the main frame only before anything has loaded;
+    /// frames inside the page may also be about:blank or about:srcdoc (they share the page's own origin).
+    static func allows(_ url: URL, mainFrame: Bool, firstLoad: Bool) -> Bool {
+        if route(url) == .stay { return true }
+        guard url.scheme?.lowercased() == "about" else { return false }
+        return mainFrame ? firstLoad && url.absoluteString == "about:blank" : true
+    }
+
+    /// Only Playa Pages' own https page may open an "are you sure?" or notice box.
+    static func trusted(scheme: String, host: String) -> Bool {
+        scheme == "https" && host.lowercased() == address.host
+    }
+
     let webView: WKWebView
     let storeID: UUID
     private let mode: RunMode
-    private let onWaiting: (Int) -> Void
+    private let onChange: (_ waiting: Int, _ host: String) -> Void
     private let onChatLink: (URL) -> Void
     private var titleWatch: AnyCancellable?
 
-    init(mode: RunMode, onWaiting: @escaping (Int) -> Void, onChatLink: @escaping (URL) -> Void) {
+    /// `onChange`: the waiting count from the title, and the host of the page really shown (for the window's subtitle).
+    init(mode: RunMode, onChange: @escaping (_ waiting: Int, _ host: String) -> Void, onChatLink: @escaping (URL) -> Void) {
         self.mode = mode
-        self.onWaiting = onWaiting
+        self.onChange = onChange
         self.onChatLink = onChatLink
         storeID = mode == .real ? Self.realStoreID : UUID()
         let configuration = WKWebViewConfiguration()
@@ -46,8 +60,9 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         titleWatch = webView.publisher(for: \.title, options: [.initial, .new])
+            .combineLatest(webView.publisher(for: \.url, options: [.initial, .new]))
             .receive(on: RunLoop.main)
-            .sink { [weak self] title in self?.onWaiting(UnreadCount.fromTitle(title)) }
+            .sink { [weak self] title, url in self?.onChange(UnreadCount.fromTitle(title), url?.host ?? "") }
         load()
     }
 
@@ -73,10 +88,11 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
-        let route = Self.route(url)
-        // Frames inside the page (an embed) load where they are, but never fire a chatshelf:// link.
-        if action.targetFrame?.isMainFrame == false { return route == .chatLink ? .cancel : .allow }
-        switch route {
+        let mainFrame = action.targetFrame?.isMainFrame ?? true
+        if Self.allows(url, mainFrame: mainFrame, firstLoad: webView.url == nil) { return .allow }
+        // A frame inside the page never opens anything else, not even a chatshelf:// link.
+        guard mainFrame else { return .cancel }
+        switch Self.route(url) {
         case .stay: return .allow
         case .chatLink: onChatLink(url)
         case .browser: if mode == .real { NSWorkspace.shared.open(url) }
@@ -95,12 +111,22 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The page asks "are you sure?" before Revoke owner and Take off the site. No box (test runs): the answer is no.
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async -> Bool {
-        guard mode == .real, let window = webView.window else { return false }
+        guard Self.trusted(scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host),
+              mode == .real, let window = webView.window else { return false }
         let alert = NSAlert()
         alert.messageText = message
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        guard Self.trusted(scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host),
+              mode == .real, let window = webView.window else { return }
+        let alert = NSAlert()
+        alert.messageText = message
+        _ = await alert.beginSheetModal(for: window)
     }
 
     /// After a crash the page loads again, so the badge keeps counting; a second crash within a minute waits for Reload.

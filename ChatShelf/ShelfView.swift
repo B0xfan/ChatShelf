@@ -314,7 +314,7 @@ struct WindowTitle: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
             if model.showingAdmin {
-                Text(AdminPage.address.host ?? "")
+                Text(model.adminHost)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
             } else if model.showingDrafts {
