@@ -272,6 +272,12 @@ struct MainArea: View {
                                     .id(model.showingAdmin ? "admin" : account.id.uuidString)
                             } else if model.showingDrafts {
                                 DraftsPage(model: model, webView: model.page(for: account).webView)
+                            } else if model.showingAdmin, model.adminFailed {
+                                ShelfMessage(title: "The admin page couldn't load",
+                                             text: "Check that the Mac is online, then try again.",
+                                             button: "Try Again") { model.admin.load() }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Theme.main)
                             } else if !model.showingAdmin, model.failedLoads.contains(account.id) {
                                 ShelfMessage(title: "\(account.name) couldn't load WhatsApp",
                                              text: "Check that the Mac is online, then try again.",

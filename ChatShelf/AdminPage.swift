@@ -45,6 +45,8 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let mode: RunMode
     private let onChange: (_ waiting: Int, _ host: String) -> Void
     private let onChatLink: (URL) -> Void
+    /// Called after each load: true when it failed (offline), so the pane offers Try Again.
+    var onLoaded: ((_ failed: Bool) -> Void)?
     private var titleWatch: AnyCancellable?
 
     /// `onChange`: the waiting count from the title, and the host of the page really shown (for the window's subtitle).
@@ -73,9 +75,10 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    /// Reloads the admin page; from another Playa Pages page (a listing, the home page after Sign out) it goes back to /admin.
+    /// The test page is built from text, so a plain reload would ask the network for the real address.
     func reload() {
-        // The test page is built from text, so a plain reload would ask the network for the real address.
-        if mode == .test || webView.url == nil { load() } else { webView.reload() }
+        if mode == .test || webView.url?.path.hasPrefix(Self.address.path) != true { load() } else { webView.reload() }
     }
 
     func tearDown() {
@@ -106,6 +109,16 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         webView.load(action.request)
         return nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onLoaded?(false) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+    private func failed(_ error: Error) {
+        let error = error as NSError
+        // A load cut short (a reload, a link sent elsewhere: WebKit 102) is not a failure.
+        if error.code == NSURLErrorCancelled || (error.domain == "WebKitErrorDomain" && error.code == 102) { return }
+        onLoaded?(true)
     }
 
     /// The page asks "are you sure?" before Revoke owner and Take off the site. No box (test runs): the answer is no.

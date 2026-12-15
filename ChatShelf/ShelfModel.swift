@@ -43,6 +43,8 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var adminWaiting = 0
     /// The host of the page the Admin pane really shows, for the window's subtitle.
     @Published private(set) var adminHost = ""
+    /// The Admin page's last load failed (offline); the pane offers Try Again.
+    @Published private(set) var adminFailed = false
     /// Drafts being sent now, and why a draft's last Send or Open Chat didn't work.
     @Published var draftsSending: Set<UUID> = []
     @Published var draftProblems: [UUID: String] = [:]
@@ -116,13 +118,16 @@ final class ShelfModel: ObservableObject {
             if adminWaiting != count { adminWaiting = count }
             if adminHost != host { adminHost = host }
         }, onChatLink: { [weak self] url in self?.openLinks?([url]) })
+        page.onLoaded = { [weak self] failed in if self?.adminFailed != failed { self?.adminFailed = failed } }
         adminPage = page
         return page
     }
 
+    /// Shows the Admin page; one left on another Playa Pages page (a listing) goes back to /admin.
     func showAdmin() {
         showingDrafts = false
         showingAdmin = true
+        if admin.webView.url?.path.hasPrefix(AdminPage.address.path) == false { admin.load() }
     }
 
     /// Test runs only: drops a page so the next one picks up a new fake count.

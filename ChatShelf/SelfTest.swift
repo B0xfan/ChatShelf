@@ -946,6 +946,19 @@ enum SelfTest {
         let blobbed = await waitUntil(seconds: 2) { admin.webView.url?.scheme != "https" }
         report.check("the Admin pane refuses top-level data: and blob: pages", !spoofed && !blobbed && model.adminHost == "playapages.com",
                      admin.webView.url?.absoluteString ?? "nil")
+        // Off the admin page (a listing's link) the Admin icon and Reload go back to /admin; a failed load offers Try Again.
+        admin.webView.loadHTMLString("<title>Listing</title>", baseURL: URL(string: "https://playapages.com/l/ana")!)
+        let onListing = await waitUntil { admin.webView.url?.path == "/l/ana" && model.adminWaiting == 0 }
+        model.showAdmin()
+        let backHome = await waitUntil { admin.webView.url?.path == "/admin" && model.adminWaiting == 2 }
+        // Offline is acted out by WebKit's own failure call, so the test never reaches the real site.
+        admin.webView(admin.webView, didFailProvisionalNavigation: nil, withError: URLError(.notConnectedToInternet))
+        let failed = model.adminFailed
+        admin.reload()
+        let recovered = await waitUntil { !model.adminFailed && model.adminWaiting == 2 }
+        report.check("the Admin icon goes back to /admin from a listing page, and a failed load is flagged until Try Again loads it",
+                     onListing && backHome && failed && recovered, "\(onListing) \(backHome) \(failed) \(recovered)")
+        model.select(model.accounts[0].id)
         let allows = { (link: String, main: Bool, first: Bool) in AdminPage.allows(URL(string: link)!, mainFrame: main, firstLoad: first) }
         report.check("about:blank loads in the Admin pane only before its first page; frames only from Playa Pages or about:",
                      allows("about:blank", true, true) && !allows("about:blank", true, false) && !allows("about:srcdoc", true, true)
