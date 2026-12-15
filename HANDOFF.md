@@ -51,3 +51,11 @@ Apple's Translation framework (iOS 18+). Voice notes ("Transcribe and translate"
 ## Admin icon (John approved 2026-12-15 06:18)
 - Mockup: https://claude.ai/artifact/9LEPj33RfhnVgD8J7NS1pk. A 4th sidebar icon "Admin" under Drafts opens https://playapages.com/admin inside the window (own persistent data store, Reload button, sign in once, 30-day cookie). chatshelf:// links clicked on it switch to that chat in place. Icon shows the waiting count (same as the admin tab title "(n) Admin").
 - His yes covers build, cloud test, reviews, and installing on his Mac (back up the live app first). Never test on his live Chat Shelf.
+- Branch `feat/admin-icon` (from `fix/draft-bullets`, which is what is installed on his Mac). New `ChatShelf/AdminPage.swift`;
+  Admin tile reuses `DraftsTile` (shield-with-check symbol); the admin web view sits in `WebViewHost` with the account pages
+  so its title keeps updating; Reload sits beside the window title (and ⌘R reloads it while Admin is shown).
+  chatshelf:// clicks go to `ShelfModel.openLinks`, which the app sets to `AppDelegate.application(_:open:)`.
+  The page's "are you sure?" boxes (Revoke owner, Take off the site) show as a sheet.
+- Self-test: own store, title count, Admin/Drafts/account switching, link routing, a clicked chatshelf:// link handed over and
+  switching to the chat in place, the Admin page staying in the window, its throwaway store deleted. Screen picture `admin-*`.
+- Cloud run 49539168720 started (commit on feat/admin-icon).
