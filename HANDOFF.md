@@ -47,3 +47,7 @@ Apple's Translation framework (iOS 18+). Voice notes ("Transcribe and translate"
 ## Do not redo
 - A separate "Translate" page on the board never showed for John; the screens sit on his main page instead.
 - On-device Apple translator chosen over a cloud service (free, private).
+
+## Admin icon (John approved 2026-12-15 06:18)
+- Mockup: https://claude.ai/artifact/9LEPj33RfhnVgD8J7NS1pk. A 4th sidebar icon "Admin" under Drafts opens https://playapages.com/admin inside the window (own persistent data store, Reload button, sign in once, 30-day cookie). chatshelf:// links clicked on it switch to that chat in place. Icon shows the waiting count (same as the admin tab title "(n) Admin").
+- His yes covers build, cloud test, reviews, and installing on his Mac (back up the live app first). Never test on his live Chat Shelf.
