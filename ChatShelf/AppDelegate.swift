@@ -82,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTool
         let model = model!
         // Right before a signed link types: nothing has the keyboard, so a stray Return can't send it.
         model.releaseKeyboard = { [weak self] in self?.window.makeFirstResponder(nil) }
+        // A chatshelf:// link clicked on the Admin page: the same queue and signed-link checks as one from the browser.
+        model.openLinks = { [weak self] urls in self?.application(NSApp, open: urls) }
         Task { @MainActor in await model.start() }
         menuBarIcon = MenuBarIcon(model: model) { [weak self] id in
             if let id { self?.model.select(id) }

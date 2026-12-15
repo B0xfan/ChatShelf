@@ -37,6 +37,10 @@ final class ShelfModel: ObservableObject {
     @Published var drafts: [Draft]
     /// The Drafts page shows in place of the WhatsApp page. Choosing an account leaves it.
     @Published var showingDrafts = false
+    /// The Admin page (playapages.com/admin) shows in place of the WhatsApp page. Choosing an account or Drafts leaves it.
+    @Published var showingAdmin = false
+    /// What waits on the Admin page, from its title "(n) Admin", for the sidebar badge.
+    @Published private(set) var adminWaiting = 0
     /// Drafts being sent now, and why a draft's last Send or Open Chat didn't work.
     @Published var draftsSending: Set<UUID> = []
     @Published var draftProblems: [UUID: String] = [:]
@@ -49,6 +53,9 @@ final class ShelfModel: ObservableObject {
     /// Translate buttons under other people's messages in another language, translated on the Mac.
     let translator = Translator()
     private(set) var pages: [UUID: AccountPage] = [:]
+    private var adminPage: AdminPage?
+    /// Set by the app: chatshelf:// links clicked on the Admin page go through the same handling as links from outside.
+    var openLinks: (([URL]) -> Void)?
     /// Alerts the Quiet switch or the Notifications setting held back (for the self-test).
     private(set) var heldBack = 0
     /// Pages that weren't on screen when the Mac woke; they reload when next shown.
@@ -84,6 +91,7 @@ final class ShelfModel: ObservableObject {
     func start() async {
         await removeLeftoverStores()
         for account in accounts { _ = page(for: account) }
+        _ = admin   // loaded at launch, so its badge counts before it is first shown
         applyAppearance()
         updateDock()
     }
@@ -96,6 +104,21 @@ final class ShelfModel: ObservableObject {
         translator.attach(page.webView)
         page.load()
         return page
+    }
+
+    /// The Admin page, made the first time it is needed.
+    var admin: AdminPage {
+        if let adminPage { return adminPage }
+        let page = AdminPage(mode: mode, onWaiting: { [weak self] count in
+            if self?.adminWaiting != count { self?.adminWaiting = count }
+        }, onChatLink: { [weak self] url in self?.openLinks?([url]) })
+        adminPage = page
+        return page
+    }
+
+    func showAdmin() {
+        showingDrafts = false
+        showingAdmin = true
     }
 
     /// Test runs only: drops a page so the next one picks up a new fake count.
@@ -125,6 +148,7 @@ final class ShelfModel: ObservableObject {
 
     func select(_ id: UUID) {
         showingDrafts = false
+        showingAdmin = false
         state.book.select(id)
         save()
         if staleAfterWake.remove(id) != nil { pages[id]?.reload() }
@@ -499,6 +523,7 @@ final class ShelfModel: ObservableObject {
     }
 
     func reloadSelected() {
+        if showingAdmin { return admin.reload() }
         guard let id = state.book.selectedID else { return }
         pages[id]?.reload()
     }
@@ -513,6 +538,11 @@ final class ShelfModel: ObservableObject {
     func cleanUpTestRun() async {
         guard mode == .test else { return }
         for account in accounts { await remove(account.id) }
+        if let adminPage {
+            self.adminPage = nil
+            adminPage.tearDown()
+            await removeStore(adminPage.storeID)
+        }
         try? FileManager.default.removeItem(at: file.directory)
         if updatesDock { NSApp.dockTile.badgeLabel = nil }
     }

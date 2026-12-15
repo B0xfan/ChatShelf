@@ -1,10 +1,12 @@
 import SwiftUI
 import WebKit
 
-/// The Drafts button under the accounts in the sidebar, with the number of drafts waiting.
+/// The Drafts button under the accounts in the sidebar, with the number of drafts waiting. Admin uses it too.
 struct DraftsTile: View {
     let count: Int
     let selected: Bool
+    var title = "Drafts"
+    var symbol = "text.bubble"
 
     var body: some View {
         VStack(spacing: 3) {
@@ -12,7 +14,7 @@ struct DraftsTile: View {
                 .fill(Theme.replyBubble)
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.personal, lineWidth: selected ? 2 : 0))
                 .frame(width: 40, height: 40)
-                .overlay(Image(systemName: "text.bubble")
+                .overlay(Image(systemName: symbol)
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.replyText))
                 .overlay(alignment: .topTrailing) {
@@ -29,7 +31,7 @@ struct DraftsTile: View {
                     }
                 }
                 .padding(.bottom, 1)
-            Text("Drafts")
+            Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.replyText)
         }
@@ -46,7 +48,7 @@ struct DraftsTile: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(count == 1 ? "Drafts, 1 waiting" : "Drafts, \(count) waiting")
+        .accessibilityLabel("\(title), \(count) waiting")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

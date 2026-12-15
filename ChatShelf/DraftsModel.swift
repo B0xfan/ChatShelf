@@ -24,6 +24,7 @@ extension ShelfModel {
 
     func showDrafts() {
         showingDrafts = true
+        showingAdmin = false
         Task { await checkDrafts() }
     }
 

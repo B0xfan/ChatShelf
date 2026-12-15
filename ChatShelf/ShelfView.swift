@@ -58,7 +58,7 @@ struct SidebarView: View {
                     ForEach(model.accounts) { account in
                         Button { model.select(account.id) } label: {
                             AccountTile(account: account, unread: model.unreadCount(account.id),
-                                        selected: !model.showingDrafts && model.state.book.selectedID == account.id,
+                                        selected: !model.showingDrafts && !model.showingAdmin && model.state.book.selectedID == account.id,
                                         signedOut: model.signedOut.contains(account.id))
                                 .contentShape(Rectangle())
                         }
@@ -89,6 +89,12 @@ struct SidebarView: View {
                         }
                         .buttonStyle(.plain)
                         .help("Replies drafted for you, waiting for you to send")
+                        Button { model.showAdmin() } label: {
+                            DraftsTile(count: model.adminWaiting, selected: model.showingAdmin, title: "Admin", symbol: "checkmark.shield")
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Playa Pages admin: claims, photos and reports waiting for you")
                     }
                 }
                 .padding(.vertical, 12)
@@ -255,16 +261,18 @@ struct MainArea: View {
         Group {
             if let account = model.selected {
                 // The pages stay in the window under the Drafts page: WebKit freezes a page taken out of its window.
-                WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView },
-                                selected: model.page(for: account).webView,
+                // The Admin page too, so its waiting count keeps updating while it isn't shown.
+                let shown = model.showingAdmin ? model.admin.webView : model.page(for: account).webView
+                WebViewHost(webViews: model.accounts.map { model.page(for: $0).webView } + [model.admin.webView],
+                                selected: shown,
                                 takesDrops: !model.chatsHidden && !model.showingDrafts)
                         .overlay {
                             if model.chatsHidden {
-                                HiddenChatsCover(model: model, webView: model.page(for: account).webView)
-                                    .id(account.id)
+                                HiddenChatsCover(model: model, webView: shown)
+                                    .id(model.showingAdmin ? "admin" : account.id.uuidString)
                             } else if model.showingDrafts {
                                 DraftsPage(model: model, webView: model.page(for: account).webView)
-                            } else if model.failedLoads.contains(account.id) {
+                            } else if !model.showingAdmin, model.failedLoads.contains(account.id) {
                                 ShelfMessage(title: "\(account.name) couldn't load WhatsApp",
                                              text: "Check that the Mac is online, then try again.",
                                              button: "Try Again") { model.pages[account.id]?.load() }
@@ -288,11 +296,28 @@ struct WindowTitle: View {
     @ObservedObject var model: ShelfModel
 
     var body: some View {
+        HStack(spacing: 10) {
+            text
+            if model.showingAdmin {
+                Button { model.admin.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
+                    .controlSize(.small)
+                    .help("Load the admin page again (⌘R)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 8)
+    }
+
+    private var text: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(model.showingDrafts ? "Drafts" : model.selected?.name ?? "Chat Shelf")
+            Text(model.showingDrafts ? "Drafts" : model.showingAdmin ? "Admin" : model.selected?.name ?? "Chat Shelf")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-            if model.showingDrafts {
+            if model.showingAdmin {
+                Text(AdminPage.address.host ?? "")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+            } else if model.showingDrafts {
                 Text(model.drafts.isEmpty ? "Nothing waiting" : "\(model.drafts.count) waiting for you")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
@@ -307,8 +332,6 @@ struct WindowTitle: View {
             }
         }
         .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 8)
         .accessibilityElement(children: .combine)
     }
 }

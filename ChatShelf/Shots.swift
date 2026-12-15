@@ -92,6 +92,13 @@ enum Shots {
             written += await save("drafts-empty-\(look)", window, model, dir)
             model.select(ids[0])
 
+            // The Admin page in place of WhatsApp, its waiting count on the sidebar icon (a stand-in page in test runs).
+            model.showAdmin()
+            _ = await SelfTest.waitUntil { model.adminWaiting == 2 }
+            await settle(window)
+            written += await save("admin-\(look)", window, model, dir)
+            model.select(ids[0])
+
             // Signed out: Home's page shows WhatsApp's QR code (a stand-in on the fake page).
             if let page = model.pages[ids[0]] {
                 _ = try? await page.webView.evaluateJavaScript("chatShelfTest.signOut()")
@@ -250,7 +257,8 @@ enum Shots {
         guard let frameView = window.contentView?.superview else { return nil }
         var pageImage: NSImage?
         var pageRect = NSRect.zero
-        if let account = model.selected, !model.failedLoads.contains(account.id), !model.chatsHidden, !model.showingDrafts, let webView = model.pages[account.id]?.webView, webView.window === window {
+        if let account = model.selected, model.showingAdmin || !model.failedLoads.contains(account.id), !model.chatsHidden, !model.showingDrafts,
+           let webView = model.showingAdmin ? model.admin.webView : model.pages[account.id]?.webView, webView.window === window {
             pageImage = try? await webView.takeSnapshot(configuration: nil)
             pageRect = webView.convert(webView.bounds, to: frameView)
         }

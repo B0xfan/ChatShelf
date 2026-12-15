@@ -97,6 +97,7 @@ enum SelfTest {
         let changed = await waitUntil { model.unreadCount(family) == 5 }
         report.check("unread count follows a title change", changed && model.totalUnread == 14, "\(model.unreadCount(family))")
         report.check("desktop Safari user agent", model.pages[ids[0]]?.webView.customUserAgent == WebAddress.userAgent)
+        await checkAdmin(model, &report)
 
         // Notifications through the bridge, and the Quiet switch
         let permission = try? await model.pages[ids[0]]?.webView.evaluateJavaScript("chatShelfTest.permission()") as? String
@@ -216,6 +217,13 @@ enum SelfTest {
             model.showingDrafts = false
             let back = await waitUntil { !hidden.registeredDraggedTypes.isEmpty }
             report.check("a file dropped on the Drafts page doesn't reach the chat underneath", covered && back, "covered \(covered) back \(back)")
+            model.showAdmin()
+            let admin = model.admin.webView
+            let adminShown = await waitUntil { !admin.isHidden && webViews.allSatisfy(\.isHidden) }
+            model.select(ids[1])
+            let adminHidden = await waitUntil { admin.isHidden && !hidden.isHidden }
+            report.check("the Admin page stays in the window, shown in place of WhatsApp only while Admin is chosen",
+                         adminShown && adminHidden && admin.window === window, "shown \(adminShown) hidden \(adminHidden)")
             report.check("in the real window a click and a dropped file reach the shown account's page",
                          hit?.isDescendant(of: hidden) == true && target === hidden,
                          "hit \(chain) drop target \(target.map { String(describing: type(of: $0)) } ?? "none") page types \(hidden.registeredDraggedTypes.count)")
@@ -303,7 +311,7 @@ enum SelfTest {
         report.check("only WhatsApp Web stays in the window", WebAddress.staysInApp(WebAddress.whatsApp)
                      && !WebAddress.staysInApp(URL(string: "https://example.com/")!))
 
-        let remaining = model.accounts.map(\.dataStoreID)
+        let remaining = model.accounts.map(\.dataStoreID) + [model.admin.storeID]
         await model.cleanUpTestRun()
         let after = await storeIdentifiers()
         report.check("test stores and file cleaned up", remaining.allSatisfy { !after.contains($0) }
@@ -858,6 +866,21 @@ enum SelfTest {
         report.check("a signed chatshelf:// link with no text only opens the chat in its account, nothing typed",
                      onlyOpened && openNow == "Leo Surf" && emptyBox == "" && model.state.book.selectedID == id,
                      "\(onlyOpened) \(openNow ?? "nil") \(emptyBox ?? "nil")")
+        // Clicked on the Admin page, a chatshelf:// link is handed to the app's own link handling (AppDelegate in the real app),
+        // the admin page stays put, and the signed link switches to that chat in place.
+        var handed: [String] = []
+        model.openLinks = { handed += $0.map(\.absoluteString) }
+        model.select(model.accounts[0].id)
+        model.showAdmin()
+        let adminLink = signed(ShelfModel.linkAccount, "50688882222", "")
+        _ = try? await model.admin.webView.evaluateJavaScript("location.href = '\(adminLink.absoluteString)'; 0")
+        let handedOver = await waitUntil { handed == [adminLink.absoluteString] }
+        var switched = false
+        if handedOver { switched = await model.openChatLink(adminLink) }
+        model.openLinks = nil
+        report.check("a chatshelf:// link clicked on the Admin page goes through the app's link handling and switches to that chat in place",
+                     handedOver && switched && !model.showingAdmin && model.state.book.selectedID == id
+                     && model.admin.webView.url?.host == "playapages.com", "\(handed) \(switched) \(model.admin.webView.url?.absoluteString ?? "nil")")
         // A link shows Chat Shelf (no keyboard) at once, before its turn behind an agent and before anything is typed.
         var shownAt: Date?
         let shown = NotificationCenter.default.addObserver(forName: .chatShelfShowWindow, object: nil, queue: nil) { note in
@@ -898,6 +921,35 @@ enum SelfTest {
                      keyCommand?.mcp == false && !AgentCommands.all.filter(\.mcp).contains { $0.name.contains("key") }
                      && AgentCommands.all.filter { $0.name.contains("key") }.map(\.name) == ["links key set"])
         try? model.rename(id, to: realName)
+    }
+
+    /// The Admin item: playapages.com/admin in its own saved store, its waiting count from the title, and where its links go.
+    static func checkAdmin(_ model: ShelfModel, _ report: inout Report) async {
+        let admin = model.admin
+        let store = admin.webView.configuration.websiteDataStore
+        report.check("the Admin page has its own saved data store, not the default or an account's",
+                     store.isPersistent && store !== WKWebsiteDataStore.default() && store.identifier == admin.storeID
+                     && admin.storeID != AdminPage.realStoreID && !model.accounts.contains { $0.dataStoreID == admin.storeID })
+        let counted = await waitUntil { model.adminWaiting == 2 }
+        _ = try? await admin.webView.evaluateJavaScript("document.title = '(5) Admin'; 0")
+        let followed = await waitUntil { model.adminWaiting == 5 }
+        _ = try? await admin.webView.evaluateJavaScript("document.title = 'Admin'; 0")
+        let cleared = await waitUntil { model.adminWaiting == 0 }
+        report.check("the Admin icon's count follows the page title \"(n) Admin\"", counted && followed && cleared, "\(model.adminWaiting)")
+        model.select(model.accounts[0].id)
+        model.showAdmin()
+        let shown = model.showingAdmin && !model.showingDrafts
+        model.showDrafts()
+        let toDrafts = !model.showingAdmin && model.showingDrafts
+        model.showAdmin()
+        model.select(model.accounts[0].id)
+        report.check("Admin shows in place; Drafts or an account leave it", shown && toDrafts && !model.showingAdmin && !model.showingDrafts)
+        let route = { (link: String) in AdminPage.route(URL(string: link)!) }
+        report.check("on the Admin page Playa Pages stays, chatshelf:// goes to the app, other sites to the browser, anything else nowhere",
+                     route("https://playapages.com/admin") == .stay && route("https://PlayaPages.com/l/ana") == .stay
+                     && route("chatshelf://chat?phone=1") == .chatLink && route("https://wa.me/50688882222") == .browser
+                     && route("https://playapages.com.example.org/admin") == .browser && route("http://playapages.com/admin") == .browser
+                     && route("mailto:a@b.c") == .browser && route("file:///etc/hosts") == .ignore)
     }
 
     /// Agent Activity keeps 7 days, newest first, in the test run's own folder.
