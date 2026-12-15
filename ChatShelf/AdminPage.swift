@@ -85,17 +85,10 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         return .cancel
     }
 
-    /// A link that asks for a new window (target=_blank) goes the same way as a click.
+    /// A link that asks for a new window (target=_blank) loads here instead, so the check above routes it like a click.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = action.request.url {
-            switch Self.route(url) {
-            case .stay: webView.load(action.request)
-            case .chatLink: onChatLink(url)
-            case .browser: if mode == .real { NSWorkspace.shared.open(url) }
-            case .ignore: break
-            }
-        }
+        webView.load(action.request)
         return nil
     }
 
