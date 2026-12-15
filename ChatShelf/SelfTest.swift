@@ -947,17 +947,26 @@ enum SelfTest {
         report.check("the Admin pane refuses top-level data: and blob: pages", !spoofed && !blobbed && model.adminHost == "playapages.com",
                      admin.webView.url?.absoluteString ?? "nil")
         // Off the admin page (a listing's link) the Admin icon and Reload go back to /admin; a failed load offers Try Again.
+        admin.load()
+        _ = await waitUntil { model.adminWaiting == 2 }
         admin.webView.loadHTMLString("<title>Listing</title>", baseURL: URL(string: "https://playapages.com/l/ana")!)
-        let onListing = await waitUntil { admin.webView.url?.path == "/l/ana" && model.adminWaiting == 0 }
+        let onListing = await waitUntil { admin.webView.url?.path == "/l/ana" && model.adminHost == "playapages.com" }
+        let kept = model.adminWaiting == 2
         model.showAdmin()
         let backHome = await waitUntil { admin.webView.url?.path == "/admin" && model.adminWaiting == 2 }
+        admin.webView.loadHTMLString("<title>Listing</title>", baseURL: URL(string: "https://playapages.com/l/ana")!)
+        _ = await waitUntil { admin.webView.url?.path == "/l/ana" }
+        model.select(model.accounts[0].id)
+        let backOnLeave = await waitUntil { admin.webView.url?.path == "/admin" }
+        model.showAdmin()
         // Offline is acted out by WebKit's own failure call, so the test never reaches the real site.
         admin.webView(admin.webView, didFailProvisionalNavigation: nil, withError: URLError(.notConnectedToInternet))
         let failed = model.adminFailed
         admin.reload()
         let recovered = await waitUntil { !model.adminFailed && model.adminWaiting == 2 }
-        report.check("the Admin icon goes back to /admin from a listing page, and a failed load is flagged until Try Again loads it",
-                     onListing && backHome && failed && recovered, "\(onListing) \(backHome) \(failed) \(recovered)")
+        report.check("on a listing page the Admin badge keeps its count; the icon, leaving Admin and Reload go back to /admin; a failed load is flagged until Try Again",
+                     onListing && kept && backHome && backOnLeave && failed && recovered,
+                     "\(onListing) \(kept) \(backHome) \(backOnLeave) \(failed) \(recovered)")
         model.select(model.accounts[0].id)
         let allows = { (link: String, main: Bool, first: Bool) in AdminPage.allows(URL(string: link)!, mainFrame: main, firstLoad: first) }
         report.check("about:blank loads in the Admin pane only before its first page; frames only from Playa Pages or about:",
@@ -966,9 +975,10 @@ enum SelfTest {
                      && !allows("https://example.org/", false, false) && !allows("data:text/html,x", false, false)
                      && !allows("blob:https://playapages.com/1", true, false) && !allows("http://playapages.com/admin", true, false))
         report.check("only Playa Pages' own https page may open an are-you-sure or notice box on the Admin pane",
-                     AdminPage.trusted(scheme: "https", host: "playapages.com") && AdminPage.trusted(scheme: "https", host: "PlayaPages.com")
-                     && !AdminPage.trusted(scheme: "http", host: "playapages.com") && !AdminPage.trusted(scheme: "data", host: "")
-                     && !AdminPage.trusted(scheme: "https", host: "playapages.com.example.org") && !AdminPage.trusted(scheme: "", host: ""))
+                     AdminPage.trusted(scheme: "https", host: "playapages.com", port: 0) && AdminPage.trusted(scheme: "https", host: "PlayaPages.com", port: 443)
+                     && !AdminPage.trusted(scheme: "http", host: "playapages.com", port: 0) && !AdminPage.trusted(scheme: "data", host: "", port: 0)
+                     && !AdminPage.trusted(scheme: "https", host: "playapages.com", port: 8443)
+                     && !AdminPage.trusted(scheme: "https", host: "playapages.com.example.org", port: 0) && !AdminPage.trusted(scheme: "", host: "", port: 0))
         model.select(model.accounts[0].id)
         model.showAdmin()
         let shown = model.showingAdmin && !model.showingDrafts
@@ -983,7 +993,8 @@ enum SelfTest {
                      && route("chatshelf://chat?phone=1") == .chatLink && route("https://wa.me/50688882222") == .browser
                      && route("https://playapages.com.example.org/admin") == .browser && route("http://playapages.com/admin") == .browser
                      && route("mailto:a@b.c") == .browser && route("file:///etc/hosts") == .ignore
-                     && route("data:text/html,x") == .ignore && route("blob:https://playapages.com/1") == .ignore && route("about:blank") == .ignore)
+                     && route("data:text/html,x") == .ignore && route("blob:https://playapages.com/1") == .ignore && route("about:blank") == .ignore
+                     && route("https://playapages.com:8443/admin") == .browser)
     }
 
     /// Agent Activity keeps 7 days, newest first, in the test run's own folder.

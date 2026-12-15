@@ -38,7 +38,10 @@ final class ShelfModel: ObservableObject {
     /// The Drafts page shows in place of the WhatsApp page. Choosing an account leaves it.
     @Published var showingDrafts = false
     /// The Admin page (playapages.com/admin) shows in place of the WhatsApp page. Choosing an account or Drafts leaves it.
-    @Published var showingAdmin = false
+    @Published var showingAdmin = false {
+        // Left on a listing page, the Admin pane goes back to /admin, so its badge keeps counting.
+        didSet { if oldValue, !showingAdmin { adminPage?.backToAdmin() } }
+    }
     /// What waits on the Admin page, from its title "(n) Admin", for the sidebar badge.
     @Published private(set) var adminWaiting = 0
     /// The host of the page the Admin pane really shows, for the window's subtitle.
@@ -115,7 +118,7 @@ final class ShelfModel: ObservableObject {
         if let adminPage { return adminPage }
         let page = AdminPage(mode: mode, onChange: { [weak self] count, host in
             guard let self else { return }
-            if adminWaiting != count { adminWaiting = count }
+            if let count, adminWaiting != count { adminWaiting = count }
             if adminHost != host { adminHost = host }
         }, onChatLink: { [weak self] url in self?.openLinks?([url]) })
         page.onLoaded = { [weak self] failed in if self?.adminFailed != failed { self?.adminFailed = failed } }
@@ -127,7 +130,7 @@ final class ShelfModel: ObservableObject {
     func showAdmin() {
         showingDrafts = false
         showingAdmin = true
-        if admin.webView.url?.path.hasPrefix(AdminPage.address.path) == false { admin.load() }
+        admin.backToAdmin()
     }
 
     /// Test runs only: drops a page so the next one picks up a new fake count.
@@ -547,10 +550,11 @@ final class ShelfModel: ObservableObject {
     func cleanUpTestRun() async {
         guard mode == .test else { return }
         for account in accounts { await remove(account.id) }
-        if let adminPage {
-            self.adminPage = nil
-            adminPage.tearDown()
-            await removeStore(adminPage.storeID)
+        // The page is let go before its store is deleted: WebKit refuses while a page still uses it.
+        if let id = adminPage?.storeID {
+            adminPage?.tearDown()
+            adminPage = nil
+            await removeStore(id)
         }
         try? FileManager.default.removeItem(at: file.directory)
         if updatesDock { NSApp.dockTile.badgeLabel = nil }

@@ -21,7 +21,7 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     static func route(_ url: URL) -> Route {
         switch url.scheme?.lowercased() {
         case "chatshelf": return .chatLink
-        case "https" where url.host?.lowercased() == address.host: return .stay
+        case "https" where url.host?.lowercased() == address.host && url.port == nil: return .stay
         case "http", "https", "mailto", "tel": return .browser
         default: return .ignore
         }
@@ -36,21 +36,21 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     /// Only Playa Pages' own https page may open an "are you sure?" or notice box.
-    static func trusted(scheme: String, host: String) -> Bool {
-        scheme == "https" && host.lowercased() == address.host
+    static func trusted(scheme: String, host: String, port: Int) -> Bool {
+        scheme == "https" && host.lowercased() == address.host && (port == 0 || port == 443)
     }
 
     let webView: WKWebView
     let storeID: UUID
     private let mode: RunMode
-    private let onChange: (_ waiting: Int, _ host: String) -> Void
+    private let onChange: (_ waiting: Int?, _ host: String) -> Void
     private let onChatLink: (URL) -> Void
     /// Called after each load: true when it failed (offline), so the pane offers Try Again.
     var onLoaded: ((_ failed: Bool) -> Void)?
     private var titleWatch: AnyCancellable?
 
     /// `onChange`: the waiting count from the title, and the host of the page really shown (for the window's subtitle).
-    init(mode: RunMode, onChange: @escaping (_ waiting: Int, _ host: String) -> Void, onChatLink: @escaping (URL) -> Void) {
+    init(mode: RunMode, onChange: @escaping (_ waiting: Int?, _ host: String) -> Void, onChatLink: @escaping (URL) -> Void) {
         self.mode = mode
         self.onChange = onChange
         self.onChatLink = onChatLink
@@ -64,7 +64,10 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         titleWatch = webView.publisher(for: \.title, options: [.initial, .new])
             .combineLatest(webView.publisher(for: \.url, options: [.initial, .new]))
             .receive(on: RunLoop.main)
-            .sink { [weak self] title, url in self?.onChange(UnreadCount.fromTitle(title), url?.host ?? "") }
+            // Only /admin's title carries the count; on another page (a listing) the last count is kept.
+            .sink { [weak self] title, url in
+                self?.onChange(url?.path.hasPrefix(Self.address.path) == true ? UnreadCount.fromTitle(title) : nil, url?.host ?? "")
+            }
         load()
     }
 
@@ -73,6 +76,11 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .real: webView.load(URLRequest(url: Self.address))
         case .test: webView.loadHTMLString(Self.testHTML, baseURL: Self.address)
         }
+    }
+
+    /// Back to /admin from another Playa Pages page, so the count and the site's 30-second check run again.
+    func backToAdmin() {
+        if webView.url?.path.hasPrefix(Self.address.path) == false { load() }
     }
 
     /// Reloads the admin page; from another Playa Pages page (a listing, the home page after Sign out) it goes back to /admin.
@@ -124,7 +132,7 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The page asks "are you sure?" before Revoke owner and Take off the site. No box (test runs): the answer is no.
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async -> Bool {
-        guard Self.trusted(scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host),
+        guard Self.trusted(scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host, port: frame.securityOrigin.port),
               mode == .real, let window = webView.window else { return false }
         let alert = NSAlert()
         alert.messageText = message
@@ -135,7 +143,7 @@ final class AdminPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async {
-        guard Self.trusted(scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host),
+        guard Self.trusted(scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host, port: frame.securityOrigin.port),
               mode == .real, let window = webView.window else { return }
         let alert = NSAlert()
         alert.messageText = message
